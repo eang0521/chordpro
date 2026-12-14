@@ -59,6 +59,12 @@ const COMMON_SUNG_SYLLABLES: Record<string, string[]> = {
   trials: ['tri', 'als'],
   // Often sung as three syllables, sometimes two (glo-rious).
   glorious: ['glo', 'ri', 'ous'],
+  // Two syllables or one (heav'n), depending on the song.
+  heaven: ['heav', 'en'],
+  heavens: ['heav', 'ens'],
+  // Almost always sung as four syllables.
+  emmanuel: ['em', 'man', 'u', 'el'],
+  immanuel: ['im', 'man', 'u', 'el'],
 };
 
 const LEARNED_KEY = 'chordpro-syllable-overrides';
