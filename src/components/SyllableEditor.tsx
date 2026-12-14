@@ -40,14 +40,29 @@ export function SyllableEditor({ initialGroups, sections, onBack, onSubmit }: Pr
     );
   }
 
+  /** A word's box changed. A "-", space or "/" just typed becomes a · break, since · is hard to
+   * type; ones already in the lyrics (a hyphenated word) stay as they are. */
+  function typeInWord(id: string, before: string, input: HTMLInputElement) {
+    let value = input.value;
+    const caret = input.selectionStart ?? value.length;
+    const at = caret - 1;
+    if (value.length === before.length + 1 && at >= 0 && BREAK_KEYS.includes(value[at]) && value.slice(0, at) + value.slice(caret) === before) {
+      value = value.slice(0, at) + '·' + value.slice(caret);
+      // React puts the caret at the end when it changes the box's text; put it back after the ·.
+      requestAnimationFrame(() => input.setSelectionRange(caret, caret));
+    }
+    updateWord(id, value);
+  }
+
   const canContinue = groups.some((g) => g.syllables.length > 0);
 
   return (
     <div className="panel">
       <h2>2. Review syllables</h2>
       <p className="hint step-intro">
-        Each word is split with a &middot; between syllables. Click into a word and add or remove &middot; marks
-        to fix where it breaks. Highlighted words are worth a second look.
+        Each word is split with a &middot; between syllables. To fix where one breaks, click into it and type a{' '}
+        <kbd>-</kbd> or a space where a break goes (it becomes a &middot;), or delete a &middot; to join. Highlighted
+        words are worth a second look.
       </p>
       <StepHelp id="syllables">
         <p className="hint">
@@ -83,7 +98,7 @@ export function SyllableEditor({ initialGroups, sections, onBack, onSubmit }: Pr
                       key={g.id}
                       className={`syllable-word-input ${kind ? 'syllable-word-common' : ''}`}
                       value={value}
-                      onChange={(e) => updateWord(g.id, e.target.value)}
+                      onChange={(e) => typeInWord(g.id, value, e.target)}
                       style={{ width: `${Math.max(value.length, 2) + 1}ch` }}
                       title={
                         kind === 'learned'
@@ -113,6 +128,9 @@ export function SyllableEditor({ initialGroups, sections, onBack, onSubmit }: Pr
     </div>
   );
 }
+
+/** Typed in a word, each of these makes a syllable break. */
+const BREAK_KEYS = ['-', ' ', '/'];
 
 /** A detected heading. `empty` means no lyrics follow it before the next heading. */
 function SectionHeading({ section, empty }: { section: Section; empty: boolean }) {

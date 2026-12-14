@@ -17,7 +17,9 @@ const ONSET_CLUSTERS = new Set([
 ]);
 
 // Never a legal syllable onset in English — the whole cluster stays with the PREVIOUS syllable.
-const CODA_ONLY_CLUSTERS = new Set(['ng', 'ck']);
+// "gh" between vowels is the silent or "f" gh of the syllable before (through-out, laugh-ing,
+// high-est); only rare compounds split it (fog-horn).
+const CODA_ONLY_CLUSTERS = new Set(['ng', 'ck', 'gh']);
 
 // Common separable prefixes: the prefix boundary always wins over an onset-cluster heuristic
 // that would otherwise bridge it (e.g. "up" + "hold" → the "p"+"h" isn't the digraph in
