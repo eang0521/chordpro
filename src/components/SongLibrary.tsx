@@ -7,6 +7,8 @@ import { RowMenu } from './RowMenu';
 import { KEY_NAMES, semitonesBetween } from '../lib/musicTheory';
 import { formatEdited } from '../lib/dates';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { categoryKey, fold, versionCategories } from '../lib/versionCategories';
+import { VersionFilter } from './VersionFilter';
 
 interface Props {
   store: SongStore;
@@ -52,6 +54,21 @@ interface SongRow extends SongSummary {
   versions: SongSummary[];
 }
 
+/**
+ * The songs to list: those with a version in `category` (any, when null) matching `query` in a
+ * title or version name. A song shown for its category opens on a version in it.
+ */
+function filterRows(rows: SongRow[], query: string, category: string | null): SongRow[] {
+  const q = fold(query.trim());
+  return rows.flatMap((row) => {
+    const inCategory = category ? row.versions.filter((v) => categoryKey(v.versionName) === category) : row.versions;
+    if (inCategory.length === 0) return [];
+    if (q && !fold([row.title, ...row.versions.map((v) => `${v.title} ${v.versionName}`)].join(' ')).includes(q)) return [];
+    if (inCategory.some((v) => v.id === row.id)) return [row];
+    return [{ ...row, ...inCategory[0], updatedAt: row.updatedAt, versions: row.versions }];
+  });
+}
+
 /** Groups versions into songs. A song opens on the version last opened here, or else the one
  * edited most recently; its row is dated by its most recent edit. */
 function groupByWork(songs: SongSummary[]): SongRow[] {
@@ -83,7 +100,17 @@ export function SongLibrary({ store, message, onOpen, onNew, publicStore }: Prop
   const [sortOrder, setSortOrder] = useState<SortOrder>(loadSort);
   // Which of these songs are public, by library song id (empty for non-publishers).
   const [published, setPublished] = useState<Map<string, PublishedCopy>>(new Map());
-  const sortedSongs = useMemo(() => (songs ? sortSongs(groupByWork(songs), sortOrder) : null), [songs, sortOrder]);
+  const [query, setQuery] = useState('');
+  // The version-name category shown (its key), or null for every song.
+  const [category, setCategory] = useState<string | null>(null);
+  const rows = useMemo(() => (songs ? groupByWork(songs) : null), [songs]);
+  const categories = useMemo(() => versionCategories((rows ?? []).map((r) => r.versions.map((v) => v.versionName))), [rows]);
+  // A category whose last version was renamed or deleted shows every song again.
+  const activeCategory = categories.some((c) => c.key === category) ? category : null;
+  const sortedSongs = useMemo(
+    () => (rows ? sortSongs(filterRows(rows, query, activeCategory), sortOrder) : null),
+    [rows, query, activeCategory, sortOrder],
+  );
 
   function changeSort(order: SortOrder) {
     setSortOrder(order);
@@ -164,15 +191,15 @@ export function SongLibrary({ store, message, onOpen, onNew, publicStore }: Prop
           Your songs{' '}
           {/* Songs as listed below (a song's versions count once), and the versions when there
               are more of them. */}
-          {sortedSongs && songs && (
+          {rows && songs && (
             <span className="library-count">
-              {sortedSongs.length} {sortedSongs.length === 1 ? 'song' : 'songs'}
-              {songs.length > sortedSongs.length && ` · ${songs.length} versions`}
+              {rows.length} {rows.length === 1 ? 'song' : 'songs'}
+              {songs.length > rows.length && ` · ${songs.length} versions`}
             </span>
           )}
         </h2>
         <div className="library-header-actions">
-          {sortedSongs && sortedSongs.length > 1 && (
+          {rows && rows.length > 1 && (
             <label className="library-sort">
               <span>Sort by</span>
               <select value={sortOrder} onChange={(e) => changeSort(e.target.value as SortOrder)}>
@@ -188,6 +215,22 @@ export function SongLibrary({ store, message, onOpen, onNew, publicStore }: Prop
         </div>
       </div>
 
+      {rows && rows.length > 1 && (
+        <>
+          <div className="library-filters">
+            <input
+              className="public-search"
+              type="search"
+              placeholder="Search titles and versions"
+              aria-label="Search songs"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          <VersionFilter categories={categories} value={activeCategory} onChange={setCategory} />
+        </>
+      )}
+
       {message && <p className="hint library-error">{message}</p>}
       {error && (
         <p className="hint library-error">
@@ -201,6 +244,21 @@ export function SongLibrary({ store, message, onOpen, onNew, publicStore }: Prop
       {songs === null && !error && <p className="hint">Loading your songs&hellip;</p>}
       {songs?.length === 0 && <p className="hint">No songs yet. Start one with New song.</p>}
 
+      {rows && rows.length > 0 && sortedSongs?.length === 0 && (
+        <p className="hint">
+          No songs match.{' '}
+          <button
+            className="link-button"
+            onClick={() => {
+              setQuery('');
+              setCategory(null);
+            }}
+          >
+            Show all songs
+          </button>
+        </p>
+      )}
+
       {sortedSongs && sortedSongs.length > 0 && (
         <ul className="library-list">
           {sortedSongs.map((song) => (
@@ -209,6 +267,8 @@ export function SongLibrary({ store, message, onOpen, onNew, publicStore }: Prop
                 <span className="library-title">{song.title || 'Untitled'}</span>
                 <span className="library-meta">
                   {song.keys.length > 0 && <span>Key {song.keys.join('-')}</span>}
+                  {/* Filtered to a category, the version it opens on. */}
+                  {song.versions.length > 1 && activeCategory && <span>{versionLabel(song.versionName)}</span>}
                   {song.versions.length > 1 ? (
                     <span>{song.versions.length} versions</span>
                   ) : (

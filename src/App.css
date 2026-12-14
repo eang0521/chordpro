@@ -2066,3 +2066,38 @@ button.link-button.publish-view {
   flex-basis: 100%;
   margin: 0;
 }
+
+/* Version-name categories to filter a song list by, under its search. */
+.version-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+
+.version-filter button {
+  padding: 4px 10px;
+  font-size: 0.85rem;
+}
+
+.version-filter-count {
+  opacity: 0.7;
+  font-weight: normal;
+  margin-left: 2px;
+}
+
+.library-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.library-filters .public-search {
+  margin: 0;
+}
+
+.version-filter .version-filter-more {
+  padding: 4px 6px;
+}

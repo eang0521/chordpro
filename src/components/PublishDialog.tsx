@@ -4,6 +4,7 @@ import type { PublicSongStore } from '../lib/publicSongStore';
 import type { SongDocument } from '../lib/songDocument';
 import { creditLines } from '../lib/credits';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { useVersionNameSuggestions } from '../hooks/useVersionNameSuggestions';
 
 interface Props {
   store: PublicSongStore;
@@ -23,6 +24,8 @@ export function PublishDialog({ store, doc, onRename, onPublished, onClose }: Pr
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [versionName, setVersionName] = useState(doc.versionName);
+  // The public songs' version names, so this one joins the same category as its arranger's others.
+  const suggestions = useVersionNameSuggestions(null, store, true);
 
   async function publish(e: FormEvent) {
     e.preventDefault();
@@ -60,7 +63,13 @@ export function PublishDialog({ store, doc, onRename, onPublished, onClose }: Pr
             value={versionName}
             onChange={(e) => setVersionName(e.target.value)}
             placeholder="e.g. Original Hymn, Passion, Acoustic"
+            list="version-name-suggestions"
           />
+          <datalist id="version-name-suggestions">
+            {suggestions.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
         </label>
         {creditLines(doc.credits).length === 0 && (
           <p className="hint library-error">

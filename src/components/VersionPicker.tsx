@@ -5,6 +5,7 @@ import { versionLabel } from '../lib/songDocument';
 import type { VersionRef } from '../lib/lastVersion';
 import { RowMenu } from './RowMenu';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { useVersionNameSuggestions } from '../hooks/useVersionNameSuggestions';
 
 /** What can be done to the open version when it's one of the user's own. */
 export interface OwnVersionActions {
@@ -53,6 +54,8 @@ export function VersionPicker({ workId, current, currentName, songStore, publicS
   const [own, setOwn] = useState<SongSummary[]>([]);
   const [shared, setShared] = useState<PublicSongSummary[]>([]);
   const [dialog, setDialog] = useState<'new' | 'rename' | 'delete' | 'move' | 'unpublish' | null>(null);
+  // The names already in use, offered while naming a version so it lands in the same category.
+  const suggestions = useVersionNameSuggestions(songStore, publicStore, dialog === 'new' || dialog === 'rename');
 
   useEffect(() => {
     let cancelled = false;
@@ -157,6 +160,7 @@ export function VersionPicker({ workId, current, currentName, songStore, publicS
           heading="Create new version"
           hint={`A copy of “${versionLabel(currentName)}” to change as you like. It starts as a draft only you can see, and the original stays as it is.`}
           initial=""
+          suggestions={suggestions}
           action="Create"
           onSave={async (name) => {
             await onCreate(name);
@@ -170,6 +174,7 @@ export function VersionPicker({ workId, current, currentName, songStore, publicS
           heading="Rename version"
           hint={`e.g. Original Hymn, Passion, Acoustic.${publicId ? ' It’s public, so the new name shows there too.' : ''}`}
           initial={currentName}
+          suggestions={suggestions}
           action="Rename"
           onSave={async (name) => {
             ownActions.onRename(name);
@@ -220,6 +225,7 @@ function NameDialog({
   heading,
   hint,
   initial,
+  suggestions,
   action,
   onSave,
   onClose,
@@ -227,6 +233,8 @@ function NameDialog({
   heading: string;
   hint: string;
   initial: string;
+  /** Version names already in use, offered as they type. */
+  suggestions: string[];
   action: string;
   onSave: (name: string) => Promise<void>;
   onClose: () => void;
@@ -255,7 +263,12 @@ function NameDialog({
         <p className="hint">{hint}</p>
         <label className="field">
           <span>Version name</span>
-          <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Passion" />
+          <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Passion" list="version-name-suggestions" />
+          <datalist id="version-name-suggestions">
+            {suggestions.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
         </label>
         {failed && <p className="hint library-error">That didn&rsquo;t work. Check your connection and try again.</p>}
         <div className="actions">
