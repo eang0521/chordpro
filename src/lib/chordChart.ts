@@ -315,6 +315,9 @@ const BEAT_GAP_PT = 7;
 // this far in whatever the chord, so "A" and "Asus" lines line up. A longer chord just overlaps the
 // start of the words a little.
 const LEAD_IN_PT = 15;
+// A line too wide for the page continues on the next line this far in, so it reads as the rest
+// of the same line rather than a new one.
+export const CONTINUATION_INDENT_PT = 18;
 
 /** True for a "/" beat mark's label (with or without a bar line before it). */
 function isBeatLabel(label: string): boolean {
@@ -342,16 +345,18 @@ function spreadTo(lyricLine: string, minPt: number, withinWord: boolean, measure
 /** Positions each chord at the true rendered width of the bold lyric text before its syllable,
  * so it lands above the right letter in any (proportional) font. When a chord would run into the
  * one before it, the lyrics are spread apart (see `spreadTo`) so every chord stays over its own
- * syllable. Shared by the preview, the Word export (as tab stops) and the PDF. */
-export function placeChords(tokens: ChartToken[], measure: TextMeasure, repeat?: number): PlacedLine {
+ * syllable. Shared by the preview, the Word export (as tab stops) and the PDF. `baseIndentPt`
+ * starts the whole line (lyrics and chords) that far in: the continuation of a wrapped line. */
+export function placeChords(tokens: ChartToken[], measure: TextMeasure, repeat?: number, baseIndentPt = 0): PlacedLine {
   let lyricLine = '';
   const chords: PlacedLine['chords'] = [];
-  let nextFreePt = 0;
+  let nextFreePt = baseIndentPt;
   // Where the next syllable may start: past a chord that comes before it (a chord slot), so that
   // chord clearly reads as before the syllable rather than on it.
   let lyricsFromPt = 0;
-  // How far in the words start: LEAD_IN_PT once a chord before the first word has been placed.
-  let indentPt = 0;
+  // How far in the words start: LEAD_IN_PT past the base indent once a chord before the first
+  // word has been placed.
+  let indentPt = baseIndentPt;
   let pendingIndent = 0;
   // Lyric widths are measured from the line's start, so they include the indent.
   const lyricWidth = (text: string) => indentPt + measure(text, LYRIC_SIZE_PT, 'bold');
@@ -372,14 +377,14 @@ export function placeChords(tokens: ChartToken[], measure: TextMeasure, repeat?:
       const tight = trailing && prevTrailing && (beat || prevTrailing.beat) && !tok.chordLabel.startsWith('|');
       const wordsEnd = lyricLine ? lyricWidth(lyricLine) : 0;
       const free = tight && prevTrailing ? prevTrailing.end + BEAT_GAP_PT : nextFreePt;
-      const at = Math.max(lyricLine ? wordsEnd + (trailing ? SLOT_GAP_PT : SLOT_PAD_PT) : 0, free);
+      const at = Math.max(lyricLine ? wordsEnd + (trailing ? SLOT_GAP_PT : SLOT_PAD_PT) : baseIndentPt, free);
       const end = at + measure(tok.chordLabel, CHORD_SIZE_PT, 'italic');
       chords.push({ offsetPt: at, label: tok.chordLabel });
       nextFreePt = end + (trailing ? SLOT_GAP_PT : CHORD_MIN_GAP_PT);
       prevTrailing = trailing ? { end, beat } : null;
       // Before the line's first word, the words start at the lead-in; elsewhere, just past the chord.
       if (!trailing && lyricLine) lyricsFromPt = end + SLOT_PAD_PT;
-      if (!trailing && !lyricLine) pendingIndent = LEAD_IN_PT;
+      if (!trailing && !lyricLine) pendingIndent = baseIndentPt + LEAD_IN_PT;
       return;
     }
     // Inside a word, a gap opened in the lyrics gets a hyphen ("e - ter - nal", "i - magine").
@@ -425,12 +430,25 @@ function placedWidth(line: PlacedLine, measure: TextMeasure): number {
   return Math.max(lyrics, last ? last.offsetPt + measure(last.label, CHORD_SIZE_PT, 'italic') : 0);
 }
 
+// Breaking a line just after punctuation ("...every shadow, / runs away") reads as a phrase, so
+// it's worth this much unevenness between the pieces (see layoutLine).
+const PUNCTUATION_BREAK_BONUS = 0.08;
+
+/** True when a word ends with punctuation that a line reads well breaking after. */
+function endsPhrase(word: ChartToken[]): boolean {
+  const last = [...word].reverse().find((tok) => !tok.isSlot && tok.text.trim());
+  return !!last && /[,;:.!?)\u2014\u2013]["'\u2019\u201d]?\s*$/.test(last.text);
+}
+
 /**
  * Lays out one chart line within `maxWidthPt` (the page width beside the label column). A line
- * too wide for the page breaks at word boundaries into several, each with its own chords, judged
- * by its width after chords are placed and lyrics spread. The preview, Word and PDF all use this,
- * so they wrap the same lines and Fit to page measures what actually prints. A section's repeat
- * mark goes on the last piece. A single word wider than the page stays whole.
+ * too wide for the page breaks at word boundaries into as few lines as it can, each with its own
+ * chords, judged by its width after chords are placed and lyrics spread. The breaks are chosen
+ * so the pieces come out as even as possible (no word or two left on a line of their own),
+ * preferring a break after punctuation, and every piece after the first is indented (see
+ * CONTINUATION_INDENT_PT). The preview, Word and PDF all use this, so they wrap the same lines
+ * and Fit to page measures what actually prints. A section's repeat mark goes on the last piece.
+ * A single word wider than the page stays whole.
  */
 export function layoutLine(
   tokens: ChartToken[],
@@ -441,29 +459,64 @@ export function layoutLine(
   // PDF breaks lines by the browser's measurements so it wraps exactly where the preview does).
   breakMeasure: TextMeasure = measure,
 ): PlacedLine[] {
-  const fits = (piece: ChartToken[]) =>
-    placedWidth(placeChords(piece, breakMeasure, repeat), breakMeasure) <= maxWidthPt;
+  const widthOf = (piece: ChartToken[], pieceRepeat: number | undefined, indent: number) =>
+    placedWidth(placeChords(piece, breakMeasure, pieceRepeat, indent), breakMeasure);
   // Most lines fit as they are: lay them out once.
-  if (fits(tokens)) return [placeChords(tokens, measure, repeat)];
+  if (widthOf(tokens, repeat, 0) <= maxWidthPt) return [placeChords(tokens, measure, repeat)];
 
   const words: ChartToken[][] = [];
   tokens.forEach((tok, i) => {
     if (i === 0 || tok.isWordStart) words.push([tok]);
     else words[words.length - 1].push(tok);
   });
+  if (words.length === 0) return [placeChords([], measure, repeat)];
+  const n = words.length;
 
-  const pieces: ChartToken[][] = [];
-  let current: ChartToken[] = [];
-  words.forEach((word) => {
-    const candidate = [...current, ...word];
-    if (current.length > 0 && placedWidth(placeChords(candidate, breakMeasure), breakMeasure) > maxWidthPt) {
-      pieces.push(current);
-      current = word;
-    } else {
-      current = candidate;
+  // How far the words from..to-1 reach as one piece: the first piece at the margin, the rest
+  // indented, the last with the repeat mark. Memoized, as the search below asks again and again.
+  const widths = new Map<string, number>();
+  const pieceWidth = (from: number, to: number) => {
+    const id = `${from}:${to}`;
+    if (!widths.has(id)) {
+      widths.set(id, widthOf(words.slice(from, to).flat(), to === n ? repeat : undefined, from === 0 ? 0 : CONTINUATION_INDENT_PT));
     }
-  });
-  if (current.length > 0) pieces.push(current);
-  if (pieces.length === 0) return [placeChords([], measure, repeat)];
-  return pieces.map((piece, i) => placeChords(piece, measure, i === pieces.length - 1 ? repeat : undefined));
+    return widths.get(id)!;
+  };
+  // A piece is allowed if it fits, or if it's a single word too wide for any line.
+  const allowed = (from: number, to: number) => to - from === 1 || pieceWidth(from, to) <= maxWidthPt;
+  // How badly a piece fills its line: its unused room, as a share of the line, squared, so two
+  // half-full lines cost less than a full one and a nearly empty one.
+  const cost = (from: number, to: number) => {
+    const slack = Math.max(0, maxWidthPt - pieceWidth(from, to)) / maxWidthPt;
+    return slack * slack - (to < n && endsPhrase(words[to - 1]) ? PUNCTUATION_BREAK_BONUS : 0);
+  };
+
+  // best[k][j]: the cheapest way to set the first j words as k pieces, and where its last piece
+  // starts. The fewest pieces that can hold the line is the answer; among ways to break it into
+  // that many, the cheapest.
+  type Step = { cost: number; from: number } | null;
+  const best: Step[][] = [[{ cost: 0, from: 0 }, ...Array<Step>(n).fill(null)]];
+  for (let k = 1; k <= n; k++) {
+    const row: Step[] = Array<Step>(n + 1).fill(null);
+    for (let j = k; j <= n; j++) {
+      for (let i = k - 1; i < j; i++) {
+        const prev = best[k - 1][i];
+        if (!prev || !allowed(i, j)) continue;
+        const total = prev.cost + cost(i, j);
+        if (!row[j] || total < row[j]!.cost) row[j] = { cost: total, from: i };
+      }
+    }
+    best.push(row);
+    if (row[n]) break;
+  }
+
+  const pieces: [number, number][] = [];
+  for (let k = best.length - 1, j = n; k > 0; k--) {
+    const from = best[k][j]!.from;
+    pieces.unshift([from, j]);
+    j = from;
+  }
+  return pieces.map(([from, to], i) =>
+    placeChords(words.slice(from, to).flat(), measure, to === n ? repeat : undefined, i === 0 ? 0 : CONTINUATION_INDENT_PT),
+  );
 }
