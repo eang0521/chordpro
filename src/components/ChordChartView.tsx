@@ -37,6 +37,8 @@ import { PrintOptionsControls } from './PrintOptionsControls';
 import { transposeKey } from '../lib/musicTheory';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useMediaQuery } from '../hooks/useMediaQuery';
+import { usePdfOutput } from '../hooks/usePdfOutput';
+import { PdfButtons } from './PdfButtons';
 
 // Matches the phone layout in App.css.
 const NARROW_QUERY = '(max-width: 560px)';
@@ -213,7 +215,6 @@ export function ChordChartView({
 }: Props) {
   const inline = inlineProp || pagesOnly;
   const [generating, setGenerating] = useState(false);
-  const [generatingPdf, setGeneratingPdf] = useState(false);
   const [pageMode, setPageMode] = useState(inline);
   useEscapeKey(inline ? null : (onClose ?? null));
   // On a phone the page-setup controls fold under Options, so the chart isn't pushed off the screen.
@@ -371,15 +372,10 @@ export function ChordChartView({
     }
   }
 
-  async function downloadPdf() {
-    setGeneratingPdf(true);
-    try {
-      const blob = await generatePdf(title, songKey, blocks, arrangement, fontId, lineSpacing, credits, capo, printOptions);
-      downloadBlob(blob, chartFilename(title, playedKeys, 'pdf'));
-    } finally {
-      setGeneratingPdf(false);
-    }
-  }
+  const pdf = usePdfOutput(async () => ({
+    blob: await generatePdf(title, songKey, blocks, arrangement, fontId, lineSpacing, credits, capo, printOptions),
+    filename: chartFilename(title, playedKeys, 'pdf'),
+  }));
 
   const panel = (
     <div
@@ -402,9 +398,7 @@ export function ChordChartView({
                 Compact
               </button>
             </span>
-            <button disabled={generatingPdf} onClick={downloadPdf}>
-              {generatingPdf ? 'Generating…' : 'Download PDF'}
-            </button>
+            <PdfButtons output={pdf} />
             {narrow && (
               <button className="secondary" aria-expanded={showOptions} onClick={() => setShowOptions((v) => !v)}>
                 Options {showOptions ? '▴' : '▾'}
@@ -456,6 +450,7 @@ export function ChordChartView({
         </div>
       )}
 
+      {pdf.error && !pagesOnly && <p className="hint library-error">{pdf.error}</p>}
       {fitMessage && !pagesOnly && <p className="hint chart-fit-message">{fitMessage}</p>}
       {collapseWarning && (
         <p className="hint chart-collapse-warning" role="alert">

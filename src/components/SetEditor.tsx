@@ -7,13 +7,12 @@ import type { SongDocument } from '../lib/songDocument';
 import { KEY_NAMES } from '../lib/musicTheory';
 import { songKeysOf } from '../lib/chordChart';
 import { makeId } from '../lib/id';
-import { downloadSetPdf } from '../lib/setPdf';
 import { useAutosave } from '../hooks/useAutosave';
 import { SetCharts } from './SetCharts';
 import { SetLyrics, SetViewSwitch } from './SetLyrics';
 import { useSetView } from '../hooks/useSetView';
-import { CapoChartsSwitch, CapoSelect } from './CapoControls';
-import { PrintOptionsControls } from './PrintOptionsControls';
+import { CapoSelect } from './CapoControls';
+import { SetPrintPanel } from './SetPrintPanel';
 import { DEFAULT_PRINT_OPTIONS } from '../lib/pageLayout';
 
 interface Props {
@@ -34,7 +33,6 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
   const [set, setSet] = useState<SongSet | null>(initialSet ?? null);
   const [songs, setSongs] = useState<SongSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [printing, setPrinting] = useState(false);
   const [copied, setCopied] = useState(false);
   // Standard charts, or each song with its capo (which is its default for anyone viewing the set).
   const [capoCharts, setCapoCharts] = useState(false);
@@ -132,21 +130,14 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
     }
   }
 
-  async function print(currentSet: SongSet) {
-    setPrinting(true);
-    setError(null);
-    try {
-      const docs = await Promise.all(currentSet.entries.map((e) => songStore.get(e.songId)));
-      const inKey = currentSet.entries.flatMap((entry, i): SetSongDocument[] => {
-        const doc = docs[i];
-        return doc ? [{ ...doc, key: entry.key, capo: entry.capo }] : [];
-      });
-      await downloadSetPdf(currentSet.name, inChartMode(inKey, capoCharts), printOptions);
-    } catch {
-      setError("Couldn't make the PDF. Check your connection and try again.");
-    } finally {
-      setPrinting(false);
-    }
+  /** The set's songs for its PDF, in the set's keys: the ones already loaded for the charts
+   * below, and any still loading (or that failed to) fetched now. */
+  async function loadSongs(currentSet: SongSet): Promise<SetSongDocument[]> {
+    const loaded = await Promise.all(currentSet.entries.map((e) => docs.get(e.songId) ?? songStore.get(e.songId)));
+    return currentSet.entries.flatMap((entry, i): SetSongDocument[] => {
+      const doc = loaded[i];
+      return doc ? [{ ...doc, key: entry.key, capo: entry.capo }] : [];
+    });
   }
 
   const back = (
@@ -188,11 +179,6 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
             Share link
           </button>
         )}
-        <CapoChartsSwitch capoCharts={capoCharts} onChange={setCapoCharts} />
-        <PrintOptionsControls value={printOptions} onChange={setPrintOptions} showFit={false} showDoubleSided />
-        <button disabled={printing || set.entries.length === 0} onClick={() => void print(set)}>
-          {printing ? 'Making PDF…' : 'Download PDF'}
-        </button>
       </div>
 
       {error && <p className="hint library-error">{error}</p>}
@@ -334,6 +320,16 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
           </select>
         </label>
       </div>
+
+      <SetPrintPanel
+        name={set.name}
+        loadSongs={() => loadSongs(set)}
+        empty={set.entries.length === 0}
+        capoCharts={capoCharts}
+        onCapoChartsChange={setCapoCharts}
+        printOptions={printOptions}
+        onPrintOptionsChange={setPrintOptions}
+      />
 
       {set.entries.length > 0 && <SetViewSwitch view={view} onChange={setView} />}
       {view === 'lyrics' ? (

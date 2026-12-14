@@ -11,6 +11,8 @@ import type { PrintOptions } from '../lib/pageLayout';
 import { MAX_LINE_SPACING, MIN_LINE_SPACING, clampLineSpacing, collapsesVerseChords } from '../lib/pageLayout';
 import { PrintOptionsControls } from './PrintOptionsControls';
 import { creditLines } from '../lib/credits';
+import { usePdfOutput } from '../hooks/usePdfOutput';
+import { PdfButtons } from './PdfButtons';
 
 interface Props {
   song: Song;
@@ -47,7 +49,6 @@ export function ExportView({
 }: Props) {
   const [copied, setCopied] = useState(false);
   const [generatingDocx, setGeneratingDocx] = useState(false);
-  const [generatingPdf, setGeneratingPdf] = useState(false);
   const [applied, setApplied] = useState(false);
   const [text, setText] = useState(() => songToChordPro(song));
   const collapse = collapsesVerseChords(printOptions);
@@ -92,15 +93,10 @@ export function ExportView({
     }
   }
 
-  async function downloadPdf() {
-    setGeneratingPdf(true);
-    try {
-      const blob = await generatePdf(song.title, song.key, blocks, arrangement, fontId, lineSpacing, song.credits, 0, printOptions);
-      downloadBlob(blob, filename('pdf'));
-    } finally {
-      setGeneratingPdf(false);
-    }
-  }
+  const pdf = usePdfOutput(async () => ({
+    blob: await generatePdf(song.title, song.key, blocks, arrangement, fontId, lineSpacing, song.credits, 0, printOptions),
+    filename: filename('pdf'),
+  }));
 
   return (
     <div className="panel">
@@ -116,13 +112,11 @@ export function ExportView({
       ) : (
         <>
           <h2>4. Export</h2>
-          <p className="hint">Download the chord chart to print or share, or the ChordPro file for other apps.</p>
+          <p className="hint">Print the chord chart, download it to share, or get the ChordPro file for other apps.</p>
         </>
       )}
       <div className="actions export-downloads">
-        <button disabled={generatingPdf} onClick={downloadPdf}>
-          {generatingPdf ? 'Generating…' : 'Download PDF'}
-        </button>
+        <PdfButtons output={pdf} />
         <button
           className="secondary"
           disabled={generatingDocx}
@@ -165,6 +159,7 @@ export function ExportView({
           </label>
         )}
       </div>
+      {pdf.error && <p className="hint library-error">{pdf.error}</p>}
       {collapseWarning && <p className="hint chart-collapse-warning" role="alert">{collapseWarning}</p>}
 
       <h3 className="export-subheading">ChordPro text</h3>

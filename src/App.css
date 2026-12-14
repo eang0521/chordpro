@@ -2043,3 +2043,26 @@ button.link-button.publish-view {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* How a set prints, and Print / Download PDF, between the set's songs and its charts. */
+.set-print {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 16px;
+}
+
+.set-print-options,
+.set-print-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.set-print .library-error {
+  flex-basis: 100%;
+  margin: 0;
+}

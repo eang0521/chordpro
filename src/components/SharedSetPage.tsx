@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react';
 import type { KeyName } from '../types';
 import type { SetStore, SharedSet } from '../lib/setStore';
-import { downloadSetPdf } from '../lib/setPdf';
 import { inChartMode } from '../lib/setStore';
 import { songKeysOf } from '../lib/chordChart';
 import { SongSheet } from './SongSheet';
 import { SetCharts } from './SetCharts';
 import { SetLyrics, SetViewSwitch } from './SetLyrics';
 import { useSetView } from '../hooks/useSetView';
-import { CapoChartsSwitch, CapoSelect } from './CapoControls';
-import { PrintOptionsControls } from './PrintOptionsControls';
+import { CapoSelect } from './CapoControls';
+import { SetPrintPanel } from './SetPrintPanel';
 import { DEFAULT_PRINT_OPTIONS } from '../lib/pageLayout';
 
 interface Props {
@@ -25,7 +24,6 @@ interface Props {
 export function SharedSetPage({ store, token }: Props) {
   const [set, setSet] = useState<SharedSet | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [printing, setPrinting] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   // Standard charts, or each song with its capo: the set's own to start with, changeable here.
   const [capoCharts, setCapoCharts] = useState(false);
@@ -47,17 +45,6 @@ export function SharedSetPage({ store, token }: Props) {
       cancelled = true;
     };
   }, [store, token]);
-
-  async function print(shared: SharedSet) {
-    setPrinting(true);
-    try {
-      await downloadSetPdf(shared.name, inChartMode(shared.songs, capoCharts), printOptions);
-    } catch {
-      setError("Couldn't make the PDF. Try again.");
-    } finally {
-      setPrinting(false);
-    }
-  }
 
   if (!set) return <p className={`hint ${error ? 'library-error' : ''}`}>{error ?? 'Loading…'}</p>;
 
@@ -109,13 +96,6 @@ export function SharedSetPage({ store, token }: Props) {
       <div className="panel library">
         <div className="library-header">
           <h2>{set.name.trim() || 'Untitled set'}</h2>
-          <div className="library-header-actions">
-            <CapoChartsSwitch capoCharts={capoCharts} onChange={setCapoCharts} />
-            <PrintOptionsControls value={printOptions} onChange={setPrintOptions} showFit={false} showDoubleSided />
-            <button disabled={printing || set.songs.length === 0} onClick={() => void print(set)}>
-              {printing ? 'Making PDF…' : 'Download PDF'}
-            </button>
-          </div>
         </div>
         {error && <p className="hint library-error">{error}</p>}
         {set.songs.length === 0 && <p className="hint">This set has no songs yet.</p>}
@@ -145,6 +125,16 @@ export function SharedSetPage({ store, token }: Props) {
           ))}
         </ol>
       </div>
+      <SetPrintPanel
+        name={set.name}
+        // Already loaded, with any key, font or capo changes made here.
+        loadSongs={() => Promise.resolve(set.songs)}
+        empty={set.songs.length === 0}
+        capoCharts={capoCharts}
+        onCapoChartsChange={setCapoCharts}
+        printOptions={printOptions}
+        onPrintOptionsChange={setPrintOptions}
+      />
       {set.songs.length > 0 && <SetViewSwitch view={view} onChange={setView} />}
       {view === 'lyrics' ? (
         <SetLyrics songs={set.songs} />
