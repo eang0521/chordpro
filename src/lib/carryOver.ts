@@ -91,20 +91,30 @@ const lyricsOf = (block: Block) => block.syllables.filter((t) => !t.isChordSlot)
 const hasLyrics = (block: Block) => block.syllables.some((t) => !t.isChordSlot);
 const chordCount = (tokens: SyllableToken[]) => tokens.filter((t) => t.chord).length;
 
-/** Pairs each new block with the old block of the same heading: the nth "Chorus" with the nth. */
+/** Pairs each new block with the old block of the same heading: the nth "Chorus" with the nth.
+ * Failing that, with one of the same name but another type: a ChordPro {start_of_chorus: Refrain}
+ * is a chorus, but "Refrain" typed in the lyrics isn't. */
 function matchBlocks(oldBlocks: Block[], newBlocks: Block[]): Map<string, Block> {
-  const headingKey = (b: Block) => `${b.type}|${b.label.trim().toLowerCase()}`;
-  const oldByHeading = new Map<string, Block[]>();
-  oldBlocks.forEach((b) => {
-    const list = oldByHeading.get(headingKey(b)) ?? [];
-    list.push(b);
-    oldByHeading.set(headingKey(b), list);
-  });
+  const label = (b: Block) => b.label.trim().toLowerCase();
   const matches = new Map<string, Block>();
-  newBlocks.forEach((b) => {
-    const old = oldByHeading.get(headingKey(b))?.shift();
-    if (old) matches.set(b.id, old);
-  });
+  const used = new Set<Block>();
+  const pass = (key: (b: Block) => string) => {
+    const oldByKey = new Map<string, Block[]>();
+    oldBlocks.forEach((b) => {
+      if (used.has(b)) return;
+      oldByKey.set(key(b), [...(oldByKey.get(key(b)) ?? []), b]);
+    });
+    newBlocks.forEach((b) => {
+      if (matches.has(b.id)) return;
+      const old = oldByKey.get(key(b))?.shift();
+      if (!old) return;
+      matches.set(b.id, old);
+      used.add(old);
+    });
+  };
+  pass((b) => `${b.type}|${label(b)}`);
+  // Not for unlabeled sections: an unlabeled chord-only line must stay unmatched to be kept.
+  pass((b) => label(b) || `|${b.type}`);
   return matches;
 }
 

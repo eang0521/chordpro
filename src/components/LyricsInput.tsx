@@ -70,7 +70,7 @@ export function LyricsInput({ initialTitle, initialKey, initialLyrics, onSubmit,
       {isChordPro && (
         <p className="hint">
           This looks like ChordPro &mdash; it&rsquo;ll be imported as a finished chart, with its chords, and go
-          straight to export. Its own <code>{'{title}'}</code> and <code>{'{key}'}</code> win over the fields above.
+          straight to export. Its lyrics and syllables are filled in here and on step 2, to change later. Its own <code>{'{title}'}</code> and <code>{'{key}'}</code> win over the fields above.
         </p>
       )}
       <h3 className="credits-heading">Credits</h3>

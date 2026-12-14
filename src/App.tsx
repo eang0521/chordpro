@@ -18,6 +18,7 @@ import { SignInDialog } from './components/SignInDialog';
 import { SetPasswordDialog } from './components/SetPasswordDialog';
 import { CreditsFields } from './components/CreditsFields';
 import { parseChordProText } from './lib/chordproParser';
+import { lyricStepsFromBlocks } from './lib/chordproLyrics';
 import { SONG_SCHEMA_VERSION, emptySongDocument, isBlankSong, newSongId, type SongDocument } from './lib/songDocument';
 import {
   clearLocalDraft,
@@ -404,6 +405,7 @@ function App() {
     setBlocks(Object.fromEntries(parsed.blocks.map((b) => [b.id, b])));
     setArrangement(parsed.arrangement);
     if (parsed.credits) setCredits(parsed.credits);
+    return parsed;
   }
 
   function startOver() {
@@ -874,11 +876,17 @@ function App() {
                   setLyrics(l);
                 }}
                 onImportChordPro={(t, k, text) => {
-                  // Already a chart: keep the text as the lyrics (for Back) and go straight to export.
-                  setLyrics(text);
-                  setWordGroups([]);
-                  setSections([]);
-                  applyChordProEdits(text, t, k);
+                  // Already a chart: go straight to export. Steps 1 and 2 get the plain lyrics and
+                  // syllables taken from it, so going back shows them like any other song's.
+                  const parsed = applyChordProEdits(text, t, k);
+                  const steps = lyricStepsFromBlocks(
+                    Object.fromEntries(parsed.blocks.map((b) => [b.id, b])),
+                    parsed.arrangement,
+                    parsed.key,
+                  );
+                  setLyrics(steps.lyrics);
+                  setWordGroups(steps.wordGroups);
+                  setSections(steps.sections);
                   setStep('export');
                 }}
                 onSubmit={(t, k, l) => {
