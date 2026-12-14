@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ArrangementEntry, Chord, KeyName, SongCredits, Step } from './types';
-import type { Section, WordGroup } from './lib/syllables';
+import type { KeyName, Step } from './types';
+import type { WordGroup } from './lib/syllables';
 import { parseLyricsToWordGroups, wordGroupsToBlocks } from './lib/syllables';
 import type { BlockMap } from './lib/arrangement';
 import { DEFAULT_PRINT_OPTIONS, type PrintOptions } from './lib/pageLayout';
@@ -40,6 +40,7 @@ import { SongSheet } from './components/SongSheet';
 import { SetList } from './components/SetList';
 import { SetEditor } from './components/SetEditor';
 import { SharedSetPage } from './components/SharedSetPage';
+import { AddToSetDialog } from './components/AddToSetDialog';
 import { createSupabaseSetStore, type SongSet } from './lib/setStore';
 import { makeId } from './lib/id';
 import type { CarryOverReport } from './lib/carryOver';
@@ -56,25 +57,12 @@ const songStore = supabase ? createSupabaseSongStore(supabase) : null;
 const publicStore = supabase ? createSupabasePublicSongStore(supabase) : null;
 const setStore = supabase ? createSupabaseSetStore(supabase) : null;
 
-// The library song open on this device, so a reload reopens it instead of dropping back to
-// the list. Per device on purpose: each device can be working on a different song.
-const OPEN_SONG_KEY = 'chordpro-open-song';
-
-function rememberOpenSong(id: string | null) {
-  try {
-    if (id) localStorage.setItem(OPEN_SONG_KEY, id);
-    else localStorage.removeItem(OPEN_SONG_KEY);
-  } catch {
-    // Storage unavailable — a reload just shows the library instead.
-  }
-}
-
-function openSongOnReload(): string | null {
-  try {
-    return localStorage.getItem(OPEN_SONG_KEY);
-  } catch {
-    return null;
-  }
+// Before each screen had its own address, the open song was remembered here so a reload could
+// reopen it. The address does that now.
+try {
+  localStorage.removeItem('chordpro-open-song');
+} catch {
+  // Storage unavailable: nothing to tidy.
 }
 
 // Whether the side menu is open, per browser. Until it's been toggled, open on a wide screen.
@@ -108,62 +96,98 @@ const STEPS: { step: Step; label: string }[] = [
 const initialDraft = loadLocalDraft() ?? emptySongDocument();
 removeOldDrafts();
 
-// Pages with their own addresses, so they can be shared as links: the public songs (#/public,
-// #/public/<id>) and a set shared by link (#/set/<share token>). Anything else in the hash, like
-// a sign-in link's token, isn't a route.
-type Route = { kind: 'public'; songId: string | null } | { kind: 'set'; token: string } | null;
+/**
+ * Each screen has its own address, so it can be bookmarked or shared, Back and Forward move
+ * between screens, and a reload stays put:
+ *   #/songs, #/songs/<id>, #/songs/<id>/edit   My Songs, a song's page, its editor
+ *   #/sets, #/sets/<id>                        the user's sets, one set
+ *   #/public, #/public/<id>                    the public songs, one of them
+ *   #/set/<share token>                        a set shared by link
+ * Anything else (no address, or a sign-in link's token) is the start: the editor when signed
+ * out, My Songs when signed in. The user's own screens need them signed in.
+ */
+type Route =
+  | { kind: 'home' }
+  | { kind: 'library' }
+  | { kind: 'song'; id: string; edit: boolean }
+  | { kind: 'sets' }
+  | { kind: 'set'; id: string }
+  | { kind: 'public'; songId: string | null }
+  | { kind: 'sharedSet'; token: string };
+
+const ID = '([0-9a-z-]{8,})';
+const UUID = '([0-9a-f-]{36})';
 
 function parseRoute(hash: string): Route {
-  const publicMatch = /^#\/public(?:\/([0-9a-f-]{36}))?\/?$/i.exec(hash);
-  if (publicMatch) return { kind: 'public', songId: publicMatch[1] ?? null };
-  const setMatch = /^#\/set\/([0-9a-f-]{36})\/?$/i.exec(hash);
-  return setMatch ? { kind: 'set', token: setMatch[1] } : null;
+  if (!supabase) return { kind: 'home' };
+  const match = (pattern: string) => new RegExp(`^#/${pattern}/?$`, 'i').exec(hash);
+  let m: RegExpExecArray | null;
+  if (match('songs')) return { kind: 'library' };
+  if ((m = match(`songs/${ID}(/edit)?`))) return { kind: 'song', id: m[1], edit: !!m[2] };
+  if (match('sets')) return { kind: 'sets' };
+  if ((m = match(`sets/${ID}`))) return { kind: 'set', id: m[1] };
+  if ((m = match(`public(?:/${UUID})?`))) return { kind: 'public', songId: m[1] ?? null };
+  if ((m = match(`set/${UUID}`))) return { kind: 'sharedSet', token: m[1] };
+  return { kind: 'home' };
 }
+
+function routeHash(route: Route): string {
+  switch (route.kind) {
+    case 'home':
+      return '';
+    case 'library':
+      return '#/songs';
+    case 'song':
+      return `#/songs/${route.id}${route.edit ? '/edit' : ''}`;
+    case 'sets':
+      return '#/sets';
+    case 'set':
+      return `#/sets/${route.id}`;
+    case 'public':
+      return route.songId ? `#/public/${route.songId}` : '#/public';
+    case 'sharedSet':
+      return `#/set/${route.token}`;
+  }
+}
+
+/** The screens only a signed-in user has. */
+const isOwnScreen = (route: Route) => route.kind === 'library' || route.kind === 'song' || route.kind === 'sets' || route.kind === 'set';
 
 function App() {
   const auth = useAuth();
   const [recoveringPassword, finishPasswordRecovery] = usePasswordRecovery();
   const userId = auth.status === 'signedIn' ? auth.user.id : null;
+  const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
   // 'local' is the single signed-out draft kept in this browser, 'cloud' a library song.
   const [source, setSource] = useState<'local' | 'cloud'>('local');
-  // 'view' shows a library song's chart, as public songs are shown; Edit opens the editor.
-  // 'sets' and 'set' are the user's sets and one set being edited (openSet).
-  const [screen, setScreen] = useState<'editor' | 'view' | 'library' | 'opening' | 'sets' | 'set'>('editor');
-  const [openSet, setOpenSet] = useState<{ id: string; initial?: SongSet } | null>(null);
+  // A set just started with New set: not saved until it's named or a song is added.
+  const [newSetDraft, setNewSetDraft] = useState<SongSet | null>(null);
   const [libraryMessage, setLibraryMessage] = useState<string | null>(null);
   const [showSignIn, setShowSignIn] = useState(false);
   const [draftToUpload, setDraftToUpload] = useState<SongDocument | null>(null);
   const [uploadFailed, setUploadFailed] = useState(false);
-  const [route, setRoute] = useState<Route>(() => (publicStore ? parseRoute(window.location.hash) : null));
   const [isPublisher, setIsPublisher] = useState(false);
   // The open library song's public copy: null when it isn't published (or the user can't
   // publish), undefined while that's being looked up.
   const [publicCopy, setPublicCopy] = useState<PublishedCopy | null | undefined>(null);
   const [showPublish, setShowPublish] = useState(false);
+  const [showAddToSet, setShowAddToSet] = useState(false);
   const [menuOpen, setMenuOpen] = useState(initialMenuOpen);
 
-  const [songId, setSongId] = useState(initialDraft.id);
-  const [step, setStep] = useState<Step>(initialDraft.step);
-  const [title, setTitle] = useState(initialDraft.title);
-  const [key, setKey] = useState<KeyName>(initialDraft.key);
-  const [lyrics, setLyrics] = useState(initialDraft.lyrics);
-  const [wordGroups, setWordGroups] = useState<WordGroup[]>(initialDraft.wordGroups);
-  const [sections, setSections] = useState<Section[]>(initialDraft.sections);
-  const [blocks, setBlocks] = useState<BlockMap>(initialDraft.blocks);
-  const [arrangement, setArrangement] = useState<ArrangementEntry[]>(initialDraft.arrangement);
-  const [palette, setPalette] = useState<Chord[]>(initialDraft.palette);
-  const [credits, setCredits] = useState<SongCredits>(initialDraft.credits);
-  const [workId, setWorkId] = useState(initialDraft.workId);
-  const [versionName, setVersionName] = useState(initialDraft.versionName);
+  // The open song, as it's saved (its print options aside: see savedPrintOptions).
+  const [song, setSong] = useState<SongDocument>(initialDraft);
+  const update = useCallback((patch: Partial<SongDocument>) => setSong((prev) => ({ ...prev, ...patch })), []);
+  const updateBlocks = useCallback((fn: (prev: BlockMap) => BlockMap) => setSong((prev) => ({ ...prev, blocks: fn(prev.blocks) })), []);
+  const { id: songId, step, title, key, lyrics, wordGroups, sections, blocks, arrangement, palette, credits, workId, versionName } = song;
+  // Saved with the song, and shared with ExportView so the chord chart's font/spacing choice
+  // stays the same regardless of which screen you download the .docx from.
+  const { chartFontId, lineSpacing: chartLineSpacing } = song;
+
   const [showCredits, setShowCredits] = useState(false);
   const [showArrangement, setShowArrangement] = useState(false);
   const [showChart, setShowChart] = useState(false);
   const [showCopyChords, setShowCopyChords] = useState(false);
   useEscapeKey(showCredits ? () => setShowCredits(false) : null);
-  // Saved with the song, and shared with ExportView so the chord chart's font/spacing choice
-  // stays the same regardless of which screen you download the .docx from.
-  const [chartFontId, setChartFontId] = useState<string>(initialDraft.chartFontId);
-  const [chartLineSpacing, setChartLineSpacing] = useState(initialDraft.lineSpacing);
   const [printOptions, setPrintOptions] = useState(initialDraft.printOptions);
   // The paper size is only for the moment: a song is always saved (and so reopens) on a full
   // sheet, however long it was looked at on a half sheet. Collapsing verse chords and fitting
@@ -177,32 +201,15 @@ function App() {
   const [carryReport, setCarryReport] = useState<CarryOverReport | null>(null);
 
   const doc = useMemo<SongDocument>(
-    () => ({
-      schemaVersion: SONG_SCHEMA_VERSION,
-      id: songId,
-      step,
-      title,
-      key,
-      lyrics,
-      wordGroups,
-      sections,
-      blocks,
-      arrangement,
-      palette,
-      chartFontId,
-      lineSpacing: chartLineSpacing,
-      credits,
-      workId,
-      versionName,
-      printOptions: savedPrintOptions,
-    }),
-    [songId, step, title, key, lyrics, wordGroups, sections, blocks, arrangement, palette, chartFontId, chartLineSpacing, credits, workId, versionName, savedPrintOptions],
+    () => ({ ...song, schemaVersion: SONG_SCHEMA_VERSION, printOptions: savedPrintOptions }),
+    [song, savedPrintOptions],
   );
 
-  const editingLibrarySong = source === 'cloud' && screen === 'editor';
-  // Open to view or to edit: either way it's saved, since a key, font or spacing change on the
-  // chart belongs to the song.
-  const libraryOpen = source === 'cloud' && (screen === 'editor' || screen === 'view');
+  // The library song the address asks for is the one open (it may still be on its way).
+  const songRoute = userId && route.kind === 'song' ? route : null;
+  const libraryOpen = !!songRoute && source === 'cloud' && songId === songRoute.id;
+  const editingLibrarySong = libraryOpen && songRoute.edit;
+  const viewingLibrarySong = libraryOpen && !songRoute.edit;
   // What saving needs to know about the open song's public copy, read when each save runs.
   const publicSync = useRef({ isPublisher, songId, publicCopy });
   useEffect(() => {
@@ -251,28 +258,34 @@ function App() {
   }, [source, doc]);
 
   function loadDocument(next: SongDocument) {
-    setSongId(next.id);
-    setStep(next.step);
-    setTitle(next.title);
-    setKey(next.key);
-    setLyrics(next.lyrics);
-    setWordGroups(next.wordGroups);
-    setSections(next.sections);
-    setBlocks(next.blocks);
-    setArrangement(next.arrangement);
-    setPalette(next.palette);
-    setChartFontId(next.chartFontId);
-    setChartLineSpacing(next.lineSpacing);
+    setSong(next);
     setPrintOptions(next.printOptions);
-    setCredits(next.credits);
-    setWorkId(next.workId);
-    setVersionName(next.versionName);
     setShowArrangement(false);
     setShowCredits(false);
     setShowChart(false);
     setShowCopyChords(false);
+    setShowAddToSet(false);
     setCarryReport(null);
   }
+
+  /** Shows another screen, at its own address. `replace` swaps the current address rather
+   * than adding one, for a redirect Back shouldn't return to. */
+  const showRoute = useCallback((next: Route) => {
+    setRoute(next);
+    // A new set is shown from memory only until it's left: coming back to it later (with Back,
+    // say) opens it as saved, so an old empty copy can't overwrite it.
+    setNewSetDraft((draft) => (draft && next.kind === 'set' && next.id === draft.id ? draft : null));
+  }, []);
+
+  const navigate = useCallback(
+    (next: Route, replace = false) => {
+      const url = routeHash(next) || window.location.pathname + window.location.search;
+      if (replace) window.history.replaceState(null, '', url);
+      else window.history.pushState(null, '', url);
+      showRoute(next);
+    },
+    [showRoute],
+  );
 
   /** Gets the open library song's last edits saved before showing something else. Resolves
    * false if they couldn't be saved and the user chose to stay. */
@@ -282,69 +295,88 @@ function App() {
     return window.confirm("Your latest changes couldn't be saved. Leave this song anyway and lose them?");
   }
 
-  async function openSong(id: string) {
-    if (!songStore || !(await leaveLibrarySong())) return;
-    setLibraryMessage(null);
-    try {
-      const song = await songStore.get(id);
-      if (!song) {
-        rememberOpenSong(null);
-        setLibraryMessage("That song isn't in your library any more.");
-        setScreen('library');
-        return;
-      }
-      loadDocument(song);
-      setSource('cloud');
-      // A song with a chart opens on it; one still being written goes straight to the editor.
-      setScreen(song.arrangement.length > 0 ? 'view' : 'editor');
-      rememberOpenSong(song.id);
-      rememberVersion(song.workId, { kind: 'own', id: song.id });
-    } catch (err) {
-      rememberOpenSong(null);
-      setLibraryMessage(err instanceof NewerSongVersionError ? err.message : "Couldn't open that song. Check your connection and try again.");
-      setScreen('library');
-    }
+  /** Goes to another screen, saving the open song first unless it's still the one shown. */
+  async function go(next: Route) {
+    const sameSong = next.kind === 'song' && next.id === songId;
+    if (!sameSong && !(await leaveLibrarySong())) return;
+    if (next.kind === 'library') setLibraryMessage(null);
+    navigate(next);
   }
+
+  // Back, Forward and hand-edited addresses. (Back can't wait for a save the way the app's own
+  // buttons do, but the song's last edit is still sent on its way as it closes: see useAutosave.)
+  useEffect(() => {
+    const sync = () => showRoute(parseRoute(window.location.hash));
+    window.addEventListener('popstate', sync);
+    window.addEventListener('hashchange', sync);
+    return () => {
+      window.removeEventListener('popstate', sync);
+      window.removeEventListener('hashchange', sync);
+    };
+  }, [showRoute]);
+
+  // Opens the library song the address names, unless it's open already (or was just made here).
+  // A song with a chart opens on it; one still being written goes straight to the editor.
+  const wantedSongId = songRoute?.id ?? null;
+  const wantsEditor = songRoute?.edit ?? false;
+  const loadedCloudSongId = source === 'cloud' ? songId : null;
+  useEffect(() => {
+    if (!wantedSongId || !songStore || loadedCloudSongId === wantedSongId) return;
+    let cancelled = false;
+    const notOpened = (message: string) => {
+      setLibraryMessage(message);
+      navigate({ kind: 'library' }, true);
+    };
+    songStore
+      .get(wantedSongId)
+      .then((found) => {
+        if (cancelled) return;
+        if (!found) return notOpened("That song isn't in your library any more.");
+        loadDocument(found);
+        setSource('cloud');
+        rememberVersion(found.workId, { kind: 'own', id: found.id });
+        if (!wantsEditor && found.arrangement.length === 0) navigate({ kind: 'song', id: found.id, edit: true }, true);
+      })
+      .catch((err) => {
+        if (!cancelled) notOpened(err instanceof NewerSongVersionError ? err.message : "Couldn't open that song. Check your connection and try again.");
+      });
+    return () => {
+      cancelled = true;
+    };
+    // wantsEditor is only read for the redirect once the song arrives.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantedSongId, loadedCloudSongId, navigate]);
+
+  const openSong = (id: string) => go({ kind: 'song', id, edit: false });
 
   async function newLibrarySong() {
     if (!(await leaveLibrarySong())) return;
-    const song = emptySongDocument();
-    loadDocument(song);
+    const fresh = emptySongDocument();
+    loadDocument(fresh);
     setSource('cloud');
-    setScreen('editor');
     // Nothing is written until something is typed, so backing out leaves no empty song behind.
-    rememberOpenSong(song.id);
-  }
-
-  async function showLibrary() {
-    if (!(await leaveLibrarySong())) return;
-    setLibraryMessage(null);
-    setScreen('library');
-    rememberOpenSong(null);
-  }
-
-  async function showSets() {
-    if (!(await leaveLibrarySong())) return;
-    setScreen('sets');
-    rememberOpenSong(null);
+    navigate({ kind: 'song', id: fresh.id, edit: true });
   }
 
   function newSet() {
     // Nothing is written until it's named or a song is added, so backing out leaves no empty set.
     const id = makeId();
-    setOpenSet({ id, initial: { id, name: '', entries: [], shareToken: null } });
-    setScreen('set');
+    setNewSetDraft({ id, name: '', entries: [], shareToken: null });
+    void go({ kind: 'set', id });
   }
 
   async function handleSignOut() {
     if (!(await leaveLibrarySong())) return;
-    rememberOpenSong(null);
     await signOut();
   }
 
   // Switch between the local draft and the library whenever someone signs in or out — here or
   // in another tab. Tracks the previous user so a token refresh or the first render does nothing.
   const prevUserId = useRef<string | null | undefined>(undefined);
+  const routeRef = useRef(route);
+  useEffect(() => {
+    routeRef.current = route;
+  }, [route]);
   useEffect(() => {
     if (auth.status === 'loading') return;
     const prev = prevUserId.current;
@@ -355,17 +387,15 @@ function App() {
       // Follows an external system (the auth session), which is what an effect is for.
       // oxlint-disable-next-line react/set-state-in-effect
       setSource('cloud');
-      const reopen = openSongOnReload();
-      // 'opening' hides the editor, which still holds the signed-out draft, until the song arrives.
-      setScreen(reopen ? 'opening' : 'library');
-      if (reopen) void openSong(reopen);
+      // The song the address names opens by itself; the start is My Songs.
+      if (routeRef.current.kind === 'home') navigate({ kind: 'library' }, true);
       // First sign-in on this device: offer to bring the signed-out draft along so it isn't lost.
       const local = loadLocalDraft();
       if (local && !isBlankSong(local) && !wasUploadOffered(local.id)) setDraftToUpload(local);
     } else {
       loadDocument(loadLocalDraft() ?? emptySongDocument());
       setSource('local');
-      setScreen('editor');
+      if (isOwnScreen(routeRef.current)) navigate({ kind: 'home' }, true);
       setDraftToUpload(null);
     }
     // Only sign-in changes should trigger this; the handlers it calls read current state anyway.
@@ -400,11 +430,13 @@ function App() {
   // manual edits instead of silently going stale.
   function applyChordProEdits(text: string, fallbackTitle = title, fallbackKey = key) {
     const parsed = parseChordProText(text, fallbackTitle, fallbackKey);
-    setTitle(parsed.title);
-    setKey(parsed.key);
-    setBlocks(Object.fromEntries(parsed.blocks.map((b) => [b.id, b])));
-    setArrangement(parsed.arrangement);
-    if (parsed.credits) setCredits(parsed.credits);
+    update({
+      title: parsed.title,
+      key: parsed.key,
+      blocks: Object.fromEntries(parsed.blocks.map((b) => [b.id, b])),
+      arrangement: parsed.arrangement,
+      ...(parsed.credits ? { credits: parsed.credits } : {}),
+    });
     return parsed;
   }
 
@@ -417,18 +449,6 @@ function App() {
     loadDocument(emptySongDocument());
     clearLocalDraft();
   }
-
-  // Back/forward and hand-edited addresses move between the public pages and the app.
-  useEffect(() => {
-    if (!publicStore) return;
-    const sync = () => setRoute(parseRoute(window.location.hash));
-    window.addEventListener('popstate', sync);
-    window.addEventListener('hashchange', sync);
-    return () => {
-      window.removeEventListener('popstate', sync);
-      window.removeEventListener('hashchange', sync);
-    };
-  }, []);
 
   // Only publishers see Publish; the database enforces the same list on every write.
   useEffect(() => {
@@ -443,35 +463,19 @@ function App() {
     };
   }, [userId]);
 
-  async function goToPublic(songId: string | null = null) {
-    if (!route && !(await leaveLibrarySong())) return;
-    window.history.pushState(null, '', songId ? `#/public/${songId}` : '#/public');
-    setRoute({ kind: 'public', songId });
-  }
-
-  function leavePublic() {
-    window.history.pushState(null, '', window.location.pathname + window.location.search);
-    setRoute(null);
-  }
-
   /** A private, editable copy of a public song, as a new draft version of the same song, opened
    * in My Songs. */
   async function copyPublicSong(publicDoc: SongDocument) {
     if (!songStore) return;
     const copy: SongDocument = { ...publicDoc, id: newSongId(), step: 'export' };
     await songStore.save(copy);
-    leavePublic();
     await openSong(copy.id);
   }
 
   /** Opens a version chosen from a song page's dropdown, in My Songs or in Public songs. */
   function openVersion(version: VersionRef) {
-    if (version.kind === 'public') {
-      void goToPublic(version.id);
-      return;
-    }
-    if (route) leavePublic();
-    void openSong(version.id);
+    if (version.kind === 'public') void go({ kind: 'public', songId: version.id });
+    else void openSong(version.id);
   }
 
   /** Copies the open library version under a new name, as a new draft of the same song. */
@@ -486,7 +490,7 @@ function App() {
    * that name. */
   async function renameForPublish(name: string) {
     if (!(await autosave.saveNow({ ...doc, versionName: name }))) throw new Error("Couldn't save the new name.");
-    setVersionName(name);
+    update({ versionName: name });
   }
 
   /** Takes the open library version out of the public songs, back to a draft. */
@@ -504,16 +508,15 @@ function App() {
     if (isPublisher) await unpublishVersion();
     await songStore.delete(songId);
     const others = (await songStore.listVersions(workId)).filter((v) => v.id !== songId);
-    if (others.length > 0) await openSong(others[0].id);
-    else {
-      setScreen('library');
-      rememberOpenSong(null);
-    }
+    // Straight there: the deleted song has nothing left to save.
+    navigate(others.length > 0 ? { kind: 'song', id: others[0].id, edit: false } : { kind: 'library' }, true);
   }
 
-  // Signed in, only a library song is ever shown in the editor — never the local draft for a
-  // moment while switching over, where an edit would end up in the wrong place.
-  const showEditor = !route && auth.status !== 'loading' && (userId ? editingLibrarySong : source === 'local');
+  // Signed out, the local draft is the editor, whatever the address. Signed in, only a library
+  // song is ever shown in the editor — never the local draft for a moment while switching over,
+  // where an edit would end up in the wrong place.
+  const publicScreen = route.kind === 'public' || route.kind === 'sharedSet';
+  const showEditor = auth.status !== 'loading' && (userId ? editingLibrarySong : !publicScreen && source === 'local');
 
   function toggleMenu(open = !menuOpen) {
     setMenuOpen(open);
@@ -528,25 +531,15 @@ function App() {
         items={[
           {
             label: userId ? 'My songs' : 'My song',
-            active: !route && screen !== 'sets' && screen !== 'set',
-            onSelect: () => {
-              if (route) leavePublic();
-              if (userId) void showLibrary();
-            },
+            active: route.kind === 'home' || route.kind === 'library' || route.kind === 'song',
+            onSelect: () => void go(userId ? { kind: 'library' } : { kind: 'home' }),
           },
           ...(setStore && userId
-            ? [
-                {
-                  label: 'Sets',
-                  active: !route && (screen === 'sets' || screen === 'set'),
-                  onSelect: () => {
-                    if (route) leavePublic();
-                    void showSets();
-                  },
-                },
-              ]
+            ? [{ label: 'Sets', active: route.kind === 'sets' || route.kind === 'set', onSelect: () => void go({ kind: 'sets' }) }]
             : []),
-          ...(publicStore ? [{ label: 'Public songs', active: route?.kind === 'public', onSelect: () => void goToPublic() }] : []),
+          ...(publicStore
+            ? [{ label: 'Public songs', active: route.kind === 'public', onSelect: () => void go({ kind: 'public', songId: null }) }]
+            : []),
         ]}
       />
       <div className="app">
@@ -599,39 +592,31 @@ function App() {
           </div>
         )}
 
-        {!route && (auth.status === 'loading' || (userId && screen === 'opening')) && <p className="hint">Loading&hellip;</p>}
+        {!publicScreen && (auth.status === 'loading' || (songRoute && !libraryOpen)) && <p className="hint">Loading&hellip;</p>}
 
-        {route?.kind === 'set' && setStore && <SharedSetPage key={route.token} store={setStore} token={route.token} />}
+        {route.kind === 'sharedSet' && setStore && <SharedSetPage key={route.token} store={setStore} token={route.token} />}
 
-        {!route && setStore && userId && screen === 'sets' && (
-          <SetList
-            store={setStore}
-            songStore={songStore}
-            onOpen={(id) => {
-              setOpenSet({ id });
-              setScreen('set');
-            }}
-            onNew={newSet}
-          />
+        {setStore && userId && route.kind === 'sets' && (
+          <SetList store={setStore} songStore={songStore} onOpen={(id) => void go({ kind: 'set', id })} onNew={newSet} />
         )}
-        {!route && setStore && songStore && userId && screen === 'set' && openSet && (
+        {setStore && songStore && userId && route.kind === 'set' && (
           <SetEditor
-            key={openSet.id}
+            key={route.id}
             setStore={setStore}
             songStore={songStore}
-            setId={openSet.id}
-            initialSet={openSet.initial}
-            onBack={() => setScreen('sets')}
+            setId={route.id}
+            initialSet={newSetDraft?.id === route.id ? newSetDraft : undefined}
+            onBack={() => void go({ kind: 'sets' })}
           />
         )}
 
-        {route?.kind === 'public' && publicStore && route.songId && (
+        {route.kind === 'public' && publicStore && route.songId && (
           <PublicSongPage
             key={route.songId}
             store={publicStore}
             id={route.songId}
             userId={userId}
-            onBack={() => void goToPublic()}
+            onBack={() => void go({ kind: 'public', songId: null })}
             onCopyToLibrary={copyPublicSong}
             onEdit={(id) => openVersion({ kind: 'own', id })}
             onSignIn={() => setShowSignIn(true)}
@@ -639,37 +624,37 @@ function App() {
             onSelectVersion={openVersion}
           />
         )}
-        {route?.kind === 'public' && publicStore && !route.songId && (
-          <PublicSongList store={publicStore} />
-        )}
+        {route.kind === 'public' && publicStore && !route.songId && <PublicSongList store={publicStore} />}
 
-        {!route && songStore && userId && screen === 'library' && (
+        {songStore && userId && route.kind === 'library' && (
           <SongLibrary
             store={songStore}
             message={libraryMessage}
             onOpen={(id) => void openSong(id)}
             onNew={() => void newLibrarySong()}
             publicStore={isPublisher ? publicStore : null}
+            setStore={setStore}
+            onOpenSet={(id) => void go({ kind: 'set', id })}
           />
         )}
 
-        {!route && userId && screen === 'view' && (
+        {viewingLibrarySong && (
           <SongSheet
             key={songId}
             title={title}
             songKey={key}
-            onSongKeyChange={setKey}
+            onSongKeyChange={(k: KeyName) => update({ key: k })}
             blocks={blocks}
             arrangement={arrangement}
             credits={credits}
             fontId={chartFontId}
-            onFontIdChange={setChartFontId}
+            onFontIdChange={(id) => update({ chartFontId: id })}
             lineSpacing={chartLineSpacing}
-            onLineSpacingChange={setChartLineSpacing}
+            onLineSpacingChange={(value) => update({ lineSpacing: value })}
             printOptions={printOptions}
             onPrintOptionsChange={setPrintOptions}
             back={
-              <button className="secondary" onClick={() => void showLibrary()}>
+              <button className="secondary" onClick={() => void go({ kind: 'library' })}>
                 &larr; My songs
               </button>
             }
@@ -687,9 +672,9 @@ function App() {
                 onCreate={newVersion}
                 ownActions={{
                   publicId: publicCopy?.id ?? null,
-                  onRename: setVersionName,
+                  onRename: (name) => update({ versionName: name }),
                   onDelete: deleteVersion,
-                  onMove: setWorkId,
+                  onMove: (id) => update({ workId: id }),
                   ...(isPublisher && publicStore && publicCopy !== undefined
                     ? { onPublish: () => setShowPublish(true), onUnpublish: unpublishVersion }
                     : {}),
@@ -707,13 +692,28 @@ function App() {
                   </span>
                 )}
                 {publicCopy && (
-                  <button className="link-button publish-view" onClick={() => void goToPublic(publicCopy.id)}>
+                  <button className="link-button publish-view" onClick={() => void go({ kind: 'public', songId: publicCopy.id })}>
                     View public page
                   </button>
                 )}
-                <button onClick={() => setScreen('editor')}>Edit</button>
+                {setStore && (
+                  <button className="secondary" onClick={() => setShowAddToSet(true)}>
+                    Add to set
+                  </button>
+                )}
+                <button onClick={() => navigate({ kind: 'song', id: songId, edit: true })}>Edit</button>
               </>
             }
+          />
+        )}
+
+        {showAddToSet && setStore && viewingLibrarySong && (
+          <AddToSetDialog
+            setStore={setStore}
+            // The key it's open in, so a song transposed on its page goes in that key.
+            song={{ id: songId, title, versionName, key }}
+            onOpenSet={(id) => void go({ kind: 'set', id })}
+            onClose={() => setShowAddToSet(false)}
           />
         )}
 
@@ -751,7 +751,7 @@ function App() {
                 return (
                   <li key={s.step} className={current ? 'active' : done ? 'done' : undefined} aria-current={current ? 'step' : undefined}>
                     {done ? (
-                      <button className="step-link" onClick={() => setStep(s.step)}>
+                      <button className="step-link" onClick={() => update({ step: s.step })}>
                         <span className="step-number">{i + 1}</span> {s.label}
                       </button>
                     ) : (
@@ -767,6 +767,12 @@ function App() {
             {/* Tools appear once there's something for them to work on. */}
             {(arrangement.length > 0 || step !== 'input' || editingLibrarySong) && (
               <div className="toolbar">
+                {/* Back to the song's page, once it has a chart to show there. */}
+                {editingLibrarySong && arrangement.length > 0 && (
+                  <button className="secondary" onClick={() => navigate({ kind: 'song', id: songId, edit: false })}>
+                    &larr; Song page
+                  </button>
+                )}
                 {arrangement.length > 0 && (
                   <button className="secondary" onClick={() => setShowArrangement(true)}>
                     Arrange sections
@@ -787,7 +793,7 @@ function App() {
                     Credits
                   </button>
                 )}
-                {step !== 'input' && <KeyControl songKey={key} onChange={setKey} />}
+                {step !== 'input' && <KeyControl songKey={key} onChange={(k) => update({ key: k })} />}
                 {editingLibrarySong && publicCopy && (
                   <span className="library-public" title="This version is public, so your changes show there as they save.">
                     Public &middot; changes go live
@@ -817,7 +823,13 @@ function App() {
             )}
 
             {showArrangement && (
-              <ArrangementEditor blocks={blocks} arrangement={arrangement} songKey={key} onChange={(b, a) => { setBlocks(b); setArrangement(a); }} onClose={() => setShowArrangement(false)} />
+              <ArrangementEditor
+                blocks={blocks}
+                arrangement={arrangement}
+                songKey={key}
+                onChange={(b, a) => update({ blocks: b, arrangement: a })}
+                onClose={() => setShowArrangement(false)}
+              />
             )}
 
             {showCredits && (
@@ -830,7 +842,7 @@ function App() {
                     </button>
                   </div>
                   <p className="hint">Printed at the foot of every page of the chord chart.</p>
-                  <CreditsFields credits={credits} onChange={setCredits} />
+                  <CreditsFields credits={credits} onChange={(c) => update({ credits: c })} />
                 </div>
               </div>
             )}
@@ -840,7 +852,7 @@ function App() {
                 blocks={blocks}
                 arrangement={arrangement}
                 songKey={key}
-                onApply={(block) => setBlocks((prev) => ({ ...prev, [block.id]: block }))}
+                onApply={(block) => updateBlocks((prev) => ({ ...prev, [block.id]: block }))}
                 onClose={() => setShowCopyChords(false)}
               />
             )}
@@ -849,13 +861,13 @@ function App() {
               <ChordChartView
                 title={title}
                 songKey={key}
-                onSongKeyChange={setKey}
+                onSongKeyChange={(k) => update({ key: k })}
                 blocks={blocks}
                 arrangement={arrangement}
                 fontId={chartFontId}
-                onFontIdChange={setChartFontId}
+                onFontIdChange={(id) => update({ chartFontId: id })}
                 lineSpacing={chartLineSpacing}
-                onLineSpacingChange={setChartLineSpacing}
+                onLineSpacingChange={(value) => update({ lineSpacing: value })}
                 printOptions={printOptions}
                 onPrintOptionsChange={setPrintOptions}
                 credits={credits}
@@ -869,12 +881,8 @@ function App() {
                 initialKey={key}
                 initialLyrics={lyrics}
                 credits={credits}
-                onCreditsChange={setCredits}
-                onChange={(t, k, l) => {
-                  setTitle(t);
-                  setKey(k);
-                  setLyrics(l);
-                }}
+                onCreditsChange={(c) => update({ credits: c })}
+                onChange={(t, k, l) => update({ title: t, key: k, lyrics: l })}
                 onImportChordPro={(t, k, text) => {
                   // Already a chart: go straight to export. Steps 1 and 2 get the plain lyrics and
                   // syllables taken from it, so going back shows them like any other song's.
@@ -884,20 +892,19 @@ function App() {
                     parsed.arrangement,
                     parsed.key,
                   );
-                  setLyrics(steps.lyrics);
-                  setWordGroups(steps.wordGroups);
-                  setSections(steps.sections);
-                  setStep('export');
+                  update({ lyrics: steps.lyrics, wordGroups: steps.wordGroups, sections: steps.sections, step: 'export' });
                 }}
                 onSubmit={(t, k, l) => {
-                  setTitle(t);
-                  setKey(k);
-                  setLyrics(l);
                   const { groups, sections: parsedSections } = parseLyricsToWordGroups(l);
-                  // Unchanged words keep the syllable splits fixed on the next step last time.
-                  setWordGroups(carryOverWordGroups(wordGroups, groups));
-                  setSections(parsedSections);
-                  setStep('edit-syllables');
+                  update({
+                    title: t,
+                    key: k,
+                    lyrics: l,
+                    // Unchanged words keep the syllable splits fixed on the next step last time.
+                    wordGroups: carryOverWordGroups(wordGroups, groups),
+                    sections: parsedSections,
+                    step: 'edit-syllables',
+                  });
                 }}
               />
             )}
@@ -906,16 +913,18 @@ function App() {
               <SyllableEditor
                 initialGroups={wordGroups}
                 sections={sections}
-                onBack={() => setStep('input')}
-                onSubmit={(groups) => {
-                  setWordGroups(groups);
+                onBack={() => update({ step: 'input' })}
+                onSubmit={(groups: WordGroup[]) => {
                   const built = wordGroupsToBlocks(groups, sections, key);
                   // Chords, chord slots and the arrangement from before stay wherever the lyrics still match.
                   const carried = carryOverBlocks(blocks, arrangement, built.blocks, built.arrangement);
-                  setBlocks(Object.fromEntries(carried.blocks.map((b) => [b.id, b])));
-                  setArrangement(carried.arrangement);
+                  update({
+                    wordGroups: groups,
+                    blocks: Object.fromEntries(carried.blocks.map((b) => [b.id, b])),
+                    arrangement: carried.arrangement,
+                    step: 'chords',
+                  });
                   setCarryReport(carried.report);
-                  setStep('chords');
                 }}
               />
             )}
@@ -937,10 +946,10 @@ function App() {
                 syllables={flatSyllables}
                 songKey={key}
                 palette={palette}
-                onPaletteChange={setPalette}
-                onUpdateBlocks={setBlocks}
-                onBack={() => setStep('edit-syllables')}
-                onSubmit={() => setStep('export')}
+                onPaletteChange={(p) => update({ palette: p })}
+                onUpdateBlocks={updateBlocks}
+                onBack={() => update({ step: 'edit-syllables' })}
+                onSubmit={() => update({ step: 'export' })}
               />
             )}
 
@@ -953,13 +962,13 @@ function App() {
                 blocks={blocks}
                 arrangement={arrangement}
                 fontId={chartFontId}
-                onFontIdChange={setChartFontId}
+                onFontIdChange={(id) => update({ chartFontId: id })}
                 lineSpacing={chartLineSpacing}
-                onLineSpacingChange={setChartLineSpacing}
+                onLineSpacingChange={(value) => update({ lineSpacing: value })}
                 printOptions={printOptions}
                 onPrintOptionsChange={setPrintOptions}
                 onApplyChordPro={applyChordProEdits}
-                onBack={() => setStep('chords')}
+                onBack={() => update({ step: 'chords' })}
                 onStartOver={startOver}
               />
             )}

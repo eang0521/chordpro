@@ -13,7 +13,8 @@ import { SetLyrics, SetViewSwitch } from './SetLyrics';
 import { useSetView } from '../hooks/useSetView';
 import { CapoSelect } from './CapoControls';
 import { SetPrintPanel } from './SetPrintPanel';
-import { DEFAULT_PRINT_OPTIONS } from '../lib/pageLayout';
+import { SongPicker } from './SongPicker';
+import { useSetPrintSettings } from '../hooks/useSetPrintSettings';
 
 interface Props {
   setStore: SetStore;
@@ -26,7 +27,6 @@ interface Props {
 
 // With the version's name, since a set can hold more than one version of a song.
 const titleOf = (song: SongSummary) => `${song.title.trim() || 'Untitled'}${versionSuffix(song)}`;
-const byTitle = (a: SongSummary, b: SongSummary) => titleOf(a).localeCompare(titleOf(b), undefined, { numeric: true, sensitivity: 'base' });
 
 /** One set: its name, its songs in order with the key each is played in, sharing and printing. */
 export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Props) {
@@ -34,10 +34,9 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
   const [songs, setSongs] = useState<SongSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  // Standard charts, or each song with its capo (which is its default for anyone viewing the set).
-  const [capoCharts, setCapoCharts] = useState(false);
-  // Full or half sheet for every song: just for now, so a set always opens on a full sheet.
-  const [printOptions, setPrintOptions] = useState(DEFAULT_PRINT_OPTIONS);
+  // Standard charts, or each song with its capo (which is its default for anyone viewing the set),
+  // and the sheet every song prints on: as this browser last printed a set.
+  const { capoCharts, setCapoCharts, printOptions, setPrintOptions } = useSetPrintSettings();
   const [view, setView] = useSetView();
   const save = useCallback((s: SongSet) => setStore.save(s), [setStore]);
   const autosave = useAutosave(set, save);
@@ -93,7 +92,6 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
   );
 
   const songsById = useMemo(() => new Map((songs ?? []).map((s) => [s.id, s])), [songs]);
-  const sortedSongs = useMemo(() => [...(songs ?? [])].sort(byTitle), [songs]);
 
   async function leave() {
     if ((await autosave.flush()) || window.confirm("Your latest changes to this set couldn't be saved. Leave anyway and lose them?")) {
@@ -299,26 +297,11 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
           </ol>
         )}
 
-        <label className="field set-add">
-          <span>Add a song</span>
-          <select
-            value=""
-            disabled={!songs || songs.length === 0}
-            onChange={(e) => {
-              const song = songsById.get(e.target.value);
-              // Starts in the key the song is written in; change it here for this set only.
-              if (song) setEntries((entries) => [...entries, { songId: song.id, key: song.keys[0] ?? 'C' }]);
-            }}
-          >
-            <option value="">{songs && songs.length === 0 ? 'Your library is empty' : 'Choose a song…'}</option>
-            {sortedSongs.map((song) => (
-              <option key={song.id} value={song.id}>
-                {titleOf(song)}
-                {song.keys[0] ? ` (${song.keys.join('-')})` : ''}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SongPicker
+          songs={songs}
+          // Starts in the key the song is written in; change it here for this set only.
+          onPick={(song) => setEntries((entries) => [...entries, { songId: song.id, key: song.keys[0] ?? 'C' }])}
+        />
       </div>
 
       <SetPrintPanel

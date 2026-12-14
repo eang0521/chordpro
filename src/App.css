@@ -2101,3 +2101,67 @@ button.link-button.publish-view {
 .version-filter .version-filter-more {
   padding: 4px 6px;
 }
+
+/* Finding a song to add to a set: a search box with its matches listed under it. */
+.song-picker {
+  position: relative;
+}
+
+.song-picker-field {
+  margin-bottom: 0;
+}
+
+.song-picker-list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  max-height: 320px;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  background: var(--panel-bg);
+  border: 1px solid var(--ink-line);
+  border-radius: 4px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+}
+
+.song-picker-option {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.song-picker-option.active {
+  background: var(--accent-dim);
+}
+
+.song-picker-title {
+  font-weight: 700;
+}
+
+.song-picker-meta {
+  display: flex;
+  gap: 10px;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.song-picker-none {
+  padding: 8px 10px;
+  color: var(--text-dim);
+}
+
+/* Adding a song to a set from My Songs or its page: the sets to pick from, then a new one. */
+.add-to-set-list {
+  max-height: 45vh;
+  overflow-y: auto;
+  margin-bottom: 16px;
+}

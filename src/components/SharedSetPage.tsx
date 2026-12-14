@@ -9,7 +9,7 @@ import { SetLyrics, SetViewSwitch } from './SetLyrics';
 import { useSetView } from '../hooks/useSetView';
 import { CapoSelect } from './CapoControls';
 import { SetPrintPanel } from './SetPrintPanel';
-import { DEFAULT_PRINT_OPTIONS } from '../lib/pageLayout';
+import { useSetPrintSettings } from '../hooks/useSetPrintSettings';
 
 interface Props {
   store: SetStore;
@@ -25,10 +25,9 @@ export function SharedSetPage({ store, token }: Props) {
   const [set, setSet] = useState<SharedSet | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<number | null>(null);
-  // Standard charts, or each song with its capo: the set's own to start with, changeable here.
-  const [capoCharts, setCapoCharts] = useState(false);
-  // Full or half sheet for every song, for this viewer: a set always opens on a full sheet.
-  const [printOptions, setPrintOptions] = useState(DEFAULT_PRINT_OPTIONS);
+  // Standard charts, or each song with the set's capo, and the sheet every song prints on: as
+  // this browser last printed a set.
+  const { capoCharts, setCapoCharts, printOptions, setPrintOptions } = useSetPrintSettings();
   const [view, setView] = useSetView();
 
   useEffect(() => {

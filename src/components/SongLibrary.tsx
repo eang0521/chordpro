@@ -9,6 +9,8 @@ import { formatEdited } from '../lib/dates';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { categoryKey, fold, versionCategories } from '../lib/versionCategories';
 import { VersionFilter } from './VersionFilter';
+import type { SetStore } from '../lib/setStore';
+import { AddToSetDialog } from './AddToSetDialog';
 
 interface Props {
   store: SongStore;
@@ -18,6 +20,9 @@ interface Props {
   onNew: () => void;
   /** Given only to publishers: marks which songs are public (they publish from a song's page). */
   publicStore?: PublicSongStore | null;
+  /** Offers Add to set on each song. */
+  setStore?: SetStore | null;
+  onOpenSet?: (id: string) => void;
 }
 
 
@@ -91,11 +96,12 @@ function sortSongs<T extends SongSummary>(songs: T[], order: SortOrder): T[] {
   return sorted;
 }
 
-export function SongLibrary({ store, message, onOpen, onNew, publicStore }: Props) {
+export function SongLibrary({ store, message, onOpen, onNew, publicStore, setStore, onOpenSet }: Props) {
   const [songs, setSongs] = useState<SongSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<SongRow | null>(null);
+  const [addingToSet, setAddingToSet] = useState<SongRow | null>(null);
   useEscapeKey(confirmDelete ? () => setConfirmDelete(null) : null);
   const [sortOrder, setSortOrder] = useState<SortOrder>(loadSort);
   // Which of these songs are public, by library song id (empty for non-publishers).
@@ -288,6 +294,8 @@ export function SongLibrary({ store, message, onOpen, onNew, publicStore }: Prop
                   label={`Actions for ${song.title || 'Untitled'}`}
                   disabled={busyId === song.id}
                   items={[
+                    // The version the row opens on, in the key it's written in.
+                    ...(setStore && onOpenSet ? [{ label: 'Add to set…', onSelect: () => setAddingToSet(song) }] : []),
                     { label: 'Duplicate', onSelect: () => void duplicate(song) },
                     { label: 'Delete', danger: true, onSelect: () => setConfirmDelete(song) },
                   ]}
@@ -296,6 +304,15 @@ export function SongLibrary({ store, message, onOpen, onNew, publicStore }: Prop
             </li>
           ))}
         </ul>
+      )}
+
+      {addingToSet && setStore && onOpenSet && (
+        <AddToSetDialog
+          setStore={setStore}
+          song={{ id: addingToSet.id, title: addingToSet.title, versionName: addingToSet.versionName, key: addingToSet.keys[0] ?? 'C' }}
+          onOpenSet={onOpenSet}
+          onClose={() => setAddingToSet(null)}
+        />
       )}
 
       {confirmDelete && (

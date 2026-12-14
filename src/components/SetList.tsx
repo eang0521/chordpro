@@ -3,6 +3,8 @@ import type { SetStore, SetSummary } from '../lib/setStore';
 import type { SongStore } from '../lib/songStore';
 import { formatEdited } from '../lib/dates';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { makeId } from '../lib/id';
+import { RowMenu } from './RowMenu';
 
 interface Props {
   store: SetStore;
@@ -107,6 +109,22 @@ export function SetList({ store, songStore, onOpen, onNew }: Props) {
     }
   }
 
+  /** A copy of the set to change for another service (last week's, with a few songs swapped),
+   * opened straight away. Not shared, whether or not the original is. */
+  async function duplicate(set: SetSummary) {
+    setBusyId(set.id);
+    try {
+      const original = await store.get(set.id);
+      if (!original) throw new Error('missing');
+      const id = makeId();
+      await store.save({ ...original, id, name: `${nameOf(set)} (copy)`, shareToken: null });
+      onOpen(id);
+    } catch {
+      setError(`Couldn't duplicate "${nameOf(set)}".`);
+      setBusyId(null);
+    }
+  }
+
   async function remove(set: SetSummary) {
     setConfirmDelete(null);
     setBusyId(set.id);
@@ -183,9 +201,14 @@ export function SetList({ store, songStore, onOpen, onNew }: Props) {
                 </span>
               </button>
               <div className="library-actions">
-                <button className="secondary danger" disabled={busyId === set.id} onClick={() => setConfirmDelete(set)}>
-                  Delete
-                </button>
+                <RowMenu
+                  label={`Actions for ${nameOf(set)}`}
+                  disabled={busyId === set.id}
+                  items={[
+                    { label: 'Duplicate', onSelect: () => void duplicate(set) },
+                    { label: 'Delete', danger: true, onSelect: () => setConfirmDelete(set) },
+                  ]}
+                />
               </div>
             </li>
           ))}
