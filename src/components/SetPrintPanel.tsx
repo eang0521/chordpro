@@ -21,8 +21,8 @@ interface Props {
   /** The sheet every song prints on. Also what the charts below show. */
   printOptions: PrintOptions;
   onPrintOptionsChange: (printOptions: PrintOptions) => void;
-  /** For a set being edited: every song's choruses and turns written out once, or not. `mixed`
-   * when some songs are and some aren't. */
+  /** For a set being edited: every song's choruses and turns written out once (true), or each
+   * time (false). `mixed` when some songs are and some aren't. */
   repeatsOnce?: { value: boolean | 'mixed'; onChange: (on: boolean) => void };
 }
 
@@ -42,14 +42,14 @@ export function SetPrintPanel({ name, loadSongs, empty, capoCharts, onCapoCharts
         <PdfButtons output={output} disabled={empty} />
         <MenuPanel text="Layout" label="Paper and printing">
           {repeatsOnce && (
-            <label className="chart-line-spacing chart-check" title="Every song: each chorus and turn written out the first time only, later times as a one-line cue">
+            <label className="chart-line-spacing chart-check" title="Every song: each chorus and turn written out every time. Off: only the first time">
               <input
                 type="checkbox"
-                checked={repeatsOnce.value === true}
+                checked={repeatsOnce.value === false}
                 ref={(el) => void (el && (el.indeterminate = repeatsOnce.value === 'mixed'))}
-                onChange={(e) => repeatsOnce.onChange(e.target.checked)}
+                onChange={(e) => repeatsOnce.onChange(!e.target.checked)}
               />
-              <span>Choruses and turns once</span>
+              <span>Repeat choruses and turns</span>
             </label>
           )}
           <PrintOptionsControls value={printOptions} onChange={onPrintOptionsChange} showFit={false} showDoubleSided showRepeatsOnce={false} />

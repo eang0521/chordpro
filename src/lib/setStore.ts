@@ -24,7 +24,7 @@ export type SetSongDocument = SongDocument & { capo?: number };
 export function asPlayedInSet(doc: SongDocument, entry: Omit<SetEntry, 'songId'>): SetSongDocument {
   const { blocks, arrangement } = playedInSet(doc.blocks, doc.arrangement, {
     arrangement: entry.arrangement,
-    chorusOnce: entry.chorusOnce ?? doc.printOptions.repeatsOnce,
+    chorusOnce: entry.chorusOnce ?? !doc.printOptions.repeatAll,
   });
   return { ...doc, key: keyLike(doc.key, entry.key), capo: entry.capo, blocks, arrangement };
 }

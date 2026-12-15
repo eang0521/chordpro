@@ -7,14 +7,14 @@ interface Props {
   showFit?: boolean;
   /** Offers double-sided printing on full sheets (for a set). */
   showDoubleSided?: boolean;
-  /** Offers writing out each chorus and turn only once (not for a set, which has its own). */
+  /** Offers writing out every chorus and turn each time (not for a set, which has its own). */
   showRepeatsOnce?: boolean;
 }
 
 /** Full or half sheet, fitting to the page, and on a half sheet whether only the first verse keeps
  * its chords and whether two go on each landscape sheet. */
 export function PrintOptionsControls({ value, onChange, showFit = true, showDoubleSided = false, showRepeatsOnce = true }: Props) {
-  const check = (label: string, title: string, field: 'fitToPage' | 'collapseVerseChords' | 'twoUp' | 'doubleSided' | 'repeatsOnce') => (
+  const check = (label: string, title: string, field: 'fitToPage' | 'collapseVerseChords' | 'twoUp' | 'doubleSided' | 'repeatAll') => (
     <label className="chart-line-spacing chart-check" title={title}>
       <input type="checkbox" checked={value[field]} onChange={(e) => onChange({ ...value, [field]: e.target.checked })} />
       <span>{label}</span>
@@ -25,9 +25,9 @@ export function PrintOptionsControls({ value, onChange, showFit = true, showDoub
       {showFit && check('Fit to page', 'Pick the line spacing that fits the song on 1 page, or 2 if it must', 'fitToPage')}
       {showRepeatsOnce &&
         check(
-          'Choruses and turns once',
-          'Each chorus and turn written out the first time only; later times print as a one-line cue',
-          'repeatsOnce',
+          'Repeat choruses and turns',
+          'Every chorus and turn written out each time. Off: only the first time, a later chorus as a one-line cue and a later turn left out',
+          'repeatAll',
         )}
       <select
         className="chart-font-select"

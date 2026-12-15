@@ -232,11 +232,11 @@ export function ChordChartView({
   const pageMode = view ? view === 'page' : ownPageMode;
   const setPageMode = (page: boolean) => (onViewChange ? onViewChange(page ? 'page' : 'compact') : setOwnPageMode(page));
   useEscapeKey(inline ? null : (onClose ?? null));
-  // With "Choruses and turns once", later ones are cues on the chart and in its downloads; the
-  // ChordPro text is still the whole song.
+  // Unless "Repeat choruses and turns" is on, later ones are cues (or left out) on the chart and
+  // in its downloads; the ChordPro text is still the whole song.
   const { blocks, arrangement } = useMemo(
-    () => (printOptions.repeatsOnce ? withChorusOnce(songBlocks, songArrangement) : { blocks: songBlocks, arrangement: songArrangement }),
-    [printOptions.repeatsOnce, songBlocks, songArrangement],
+    () => (!printOptions.repeatAll ? withChorusOnce(songBlocks, songArrangement) : { blocks: songBlocks, arrangement: songArrangement }),
+    [printOptions.repeatAll, songBlocks, songArrangement],
   );
   const shapeKey = capoShapeKey(songKey, capo);
   const collapse = collapsesVerseChords(printOptions);

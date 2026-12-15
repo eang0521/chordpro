@@ -38,7 +38,7 @@ export function SetCharts({ songs, printOptions }: Props) {
             lineSpacing={doc.lineSpacing}
             onLineSpacingChange={noop}
             // Each song comes already played as the set has it, cues included.
-            printOptions={{ ...printOptions, fitToPage: doc.printOptions.fitToPage, repeatsOnce: false }}
+            printOptions={{ ...printOptions, fitToPage: doc.printOptions.fitToPage, repeatAll: true }}
             onPrintOptionsChange={noop}
             credits={doc.credits}
             capo={doc.capo}

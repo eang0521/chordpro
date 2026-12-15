@@ -254,7 +254,7 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
                         {[
                           entry.arrangement && 'Own order',
                           entry.chorusOnce === true && 'choruses and turns once',
-                          entry.chorusOnce === false && 'every chorus and turn written out',
+                          entry.chorusOnce === false && 'repeats choruses and turns',
                         ]
                           .filter(Boolean)
                           .join(', ')}
@@ -331,9 +331,9 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
                 songTitle: doc.title,
                 songArrangement: doc.arrangement,
                 custom: !!entry.arrangement,
-                chorusOnce: entry.chorusOnce ?? doc.printOptions.repeatsOnce,
+                chorusOnce: entry.chorusOnce ?? !doc.printOptions.repeatAll,
                 // The same as the song's own chart: then the set just follows the song.
-                onChorusOnceChange: (on) => setEntryAt(arranging, (x) => withChorusOnce(x, on, doc.printOptions.repeatsOnce)),
+                onChorusOnceChange: (on) => setEntryAt(arranging, (x) => withChorusOnce(x, on, !doc.printOptions.repeatAll)),
                 onUseSong: () =>
                   setEntryAt(arranging, (x) => {
                     const { arrangement: _old, ...rest } = x;
@@ -356,11 +356,11 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
           set.entries.length > 0
             ? {
                 value: (() => {
-                  const values = set.entries.map((e) => e.chorusOnce ?? docs.get(e.songId)?.printOptions.repeatsOnce ?? false);
+                  const values = set.entries.map((e) => e.chorusOnce ?? !(docs.get(e.songId)?.printOptions.repeatAll ?? false));
                   return values.every(Boolean) ? true : values.some(Boolean) ? 'mixed' : false;
                 })(),
                 onChange: (on) =>
-                  setEntries((entries) => entries.map((e) => withChorusOnce(e, on, docs.get(e.songId)?.printOptions.repeatsOnce ?? false))),
+                  setEntries((entries) => entries.map((e) => withChorusOnce(e, on, !(docs.get(e.songId)?.printOptions.repeatAll ?? false)))),
               }
             : undefined
         }

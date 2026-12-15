@@ -214,9 +214,9 @@ function App() {
       ...DEFAULT_PRINT_OPTIONS,
       collapseVerseChords: printOptions.collapseVerseChords,
       fitToPage: printOptions.fitToPage,
-      repeatsOnce: printOptions.repeatsOnce,
+      repeatAll: printOptions.repeatAll,
     }),
-    [printOptions.collapseVerseChords, printOptions.fitToPage, printOptions.repeatsOnce],
+    [printOptions.collapseVerseChords, printOptions.fitToPage, printOptions.repeatAll],
   );
   const [draftSaveFailed, setDraftSaveFailed] = useState(false);
   // What happened to the earlier chords when the sections were rebuilt from edited lyrics.
