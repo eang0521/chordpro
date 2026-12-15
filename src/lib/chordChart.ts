@@ -434,6 +434,16 @@ function placedWidth(line: PlacedLine, measure: TextMeasure): number {
 // it's worth this much unevenness between the pieces (see layoutLine).
 const PUNCTUATION_BREAK_BONUS = 0.08;
 
+// Breaking at a bar line keeps each measure whole ("| G / / / | C / / /" splits between the
+// measures, not inside one). Worth far more unevenness than punctuation: when a bar line is
+// anywhere a break could go, the line breaks there.
+const BAR_BREAK_BONUS = 0.6;
+
+/** True when the word starts with a bar line before its chord. */
+function startsMeasure(word: ChartToken[] | undefined): boolean {
+  return !!word?.[0]?.chordLabel?.startsWith('| ');
+}
+
 /** True when a word ends with punctuation that a line reads well breaking after. */
 function endsPhrase(word: ChartToken[]): boolean {
   const last = [...word].reverse().find((tok) => !tok.isSlot && tok.text.trim());
@@ -445,7 +455,8 @@ function endsPhrase(word: ChartToken[]): boolean {
  * too wide for the page breaks at word boundaries into as few lines as it can, each with its own
  * chords, judged by its width after chords are placed and lyrics spread. The breaks are chosen
  * so the pieces come out as even as possible (no word or two left on a line of their own),
- * preferring a break after punctuation, and every piece after the first is indented (see
+ * preferring a break at a bar line (an instrumental splits between measures) or after
+ * punctuation, and every piece after the first is indented (see
  * CONTINUATION_INDENT_PT). The preview, Word and PDF all use this, so they wrap the same lines
  * and Fit to page measures what actually prints. A section's repeat mark goes on the last piece.
  * A single word wider than the page stays whole.
@@ -488,7 +499,9 @@ export function layoutLine(
   // half-full lines cost less than a full one and a nearly empty one.
   const cost = (from: number, to: number) => {
     const slack = Math.max(0, maxWidthPt - pieceWidth(from, to)) / maxWidthPt;
-    return slack * slack - (to < n && endsPhrase(words[to - 1]) ? PUNCTUATION_BREAK_BONUS : 0);
+    if (to === n) return slack * slack;
+    const bonus = startsMeasure(words[to]) ? BAR_BREAK_BONUS : endsPhrase(words[to - 1]) ? PUNCTUATION_BREAK_BONUS : 0;
+    return slack * slack - bonus;
   };
 
   // best[k][j]: the cheapest way to set the first j words as k pieces, and where its last piece
