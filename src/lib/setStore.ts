@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { KeyName } from '../types';
-import { KEY_NAMES } from './musicTheory';
+import { KEY_NAMES, keyLike } from './musicTheory';
 import { upgradeSongDocument, type SongDocument } from './songDocument';
 
 /** One song in a set, in the key it'll be played in. */
@@ -132,7 +132,7 @@ export function createSupabaseSetStore(client: SupabaseClient): SetStore {
         const result = upgradeSongDocument(song.document);
         // A song saved by a newer app version than this one is skipped rather than failing the set.
         if (result.ok) {
-          songs.push({ ...result.doc, key: isKeyName(song.key) ? song.key : result.doc.key, capo: readCapo(song.capo) });
+          songs.push({ ...result.doc, key: isKeyName(song.key) ? keyLike(result.doc.key, song.key) : result.doc.key, capo: readCapo(song.capo) });
         }
       }
       return { name: data.name as string, songs };

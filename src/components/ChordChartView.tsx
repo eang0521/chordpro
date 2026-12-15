@@ -47,6 +47,9 @@ interface Props {
   title: string;
   songKey: KeyName;
   onSongKeyChange: (key: KeyName) => void;
+  /** Offers the other kind of key (major or minor) too, for the song's own editor. Elsewhere the
+   * key only transposes. */
+  allowMinorSwitch?: boolean;
   blocks: BlockMap;
   arrangement: ArrangementEntry[];
   fontId: string;
@@ -198,6 +201,7 @@ export function ChordChartView({
   title,
   songKey,
   onSongKeyChange,
+  allowMinorSwitch,
   blocks,
   arrangement,
   fontId,
@@ -388,7 +392,7 @@ export function ChordChartView({
             {title || 'Untitled'} <span className="chart-key">({songKey}{capo ? `, capo ${capo}` : ''})</span>
           </h2>
           <div className="chart-panel-actions">
-            <KeyControl songKey={songKey} onChange={onSongKeyChange} />
+            <KeyControl songKey={songKey} onChange={onSongKeyChange} allowMinorSwitch={allowMinorSwitch} />
             {onCapoChange && <CapoSelect capo={capo} keys={playedKeys} onChange={onCapoChange} />}
             <span className="capo-switch" role="group" aria-label="Chart view">
               <button className={`secondary ${pageMode ? 'chart-toggle-active' : ''}`} aria-pressed={pageMode} onClick={() => setPageMode(true)}>

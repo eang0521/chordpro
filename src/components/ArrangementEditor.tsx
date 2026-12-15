@@ -13,7 +13,8 @@ import {
   unlinkArrangementItem,
 } from '../lib/arrangement';
 import { makeInstrumentalBlock } from '../lib/chordSlots';
-import { KEY_NAMES, semitonesBetween, transposeKey } from '../lib/musicTheory';
+import { semitonesBetween, transposeKey } from '../lib/musicTheory';
+import { KeySelect } from './KeySelect';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface Props {
@@ -179,13 +180,7 @@ export function ArrangementEditor({ blocks, arrangement, songKey, onChange, onCl
                 'arrangement-key-change',
                 <div className="arrangement-card-fields">
                   <span className="arrangement-key-change-title">Key change to</span>
-                  <select value={to} onChange={(e) => setKeyChangeTarget(i, e.target.value as KeyName)} aria-label="New key">
-                    {KEY_NAMES.map((k) => (
-                      <option key={k} value={k}>
-                        {k} Major
-                      </option>
-                    ))}
-                  </select>
+                  <KeySelect value={to} onChange={(k) => setKeyChangeTarget(i, k)} aria-label="New key" />
                   <span className="arrangement-card-preview">
                     from {from}, {describeInterval(semitonesBetween(from, to))}
                   </span>

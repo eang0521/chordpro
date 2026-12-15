@@ -19,7 +19,8 @@ import { SetPasswordDialog } from './components/SetPasswordDialog';
 import { CreditsFields } from './components/CreditsFields';
 import { parseChordProText } from './lib/chordproParser';
 import { lyricStepsFromBlocks } from './lib/chordproLyrics';
-import { SONG_SCHEMA_VERSION, emptySongDocument, isBlankSong, newSongId, type SongDocument } from './lib/songDocument';
+import { SONG_SCHEMA_VERSION, emptySongDocument, isBlankSong, newSongId, respellSong, type SongDocument } from './lib/songDocument';
+import { isMinorKey } from './lib/musicTheory';
 import {
   clearLocalDraft,
   loadLocalDraft,
@@ -178,6 +179,13 @@ function App() {
   const [song, setSong] = useState<SongDocument>(initialDraft);
   const update = useCallback((patch: Partial<SongDocument>) => setSong((prev) => ({ ...prev, ...patch })), []);
   const updateBlocks = useCallback((fn: (prev: BlockMap) => BlockMap) => setSong((prev) => ({ ...prev, blocks: fn(prev.blocks) })), []);
+  // Another key of the same kind transposes the song (chords are stored relative to the key).
+  // Switching between major and minor only relabels it: every chord stays as written.
+  const changeKey = useCallback(
+    (to: KeyName, patch: Partial<SongDocument> = {}) =>
+      setSong((prev) => (isMinorKey(prev.key) === isMinorKey(to) ? { ...prev, ...patch, key: to } : { ...prev, ...patch, ...respellSong(prev, to) })),
+    [],
+  );
   const { id: songId, step, title, key, lyrics, wordGroups, sections, blocks, arrangement, palette, credits, workId, versionName } = song;
   // Saved with the song, and shared with ExportView so the chord chart's font/spacing choice
   // stays the same regardless of which screen you download the .docx from.
@@ -643,7 +651,8 @@ function App() {
             key={songId}
             title={title}
             songKey={key}
-            onSongKeyChange={(k: KeyName) => update({ key: k })}
+            onSongKeyChange={(k: KeyName) => changeKey(k)}
+            allowMinorSwitch
             blocks={blocks}
             arrangement={arrangement}
             credits={credits}
@@ -793,7 +802,7 @@ function App() {
                     Credits
                   </button>
                 )}
-                {step !== 'input' && <KeyControl songKey={key} onChange={(k) => update({ key: k })} />}
+                {step !== 'input' && <KeyControl songKey={key} onChange={(k) => changeKey(k)} allowMinorSwitch />}
                 {editingLibrarySong && publicCopy && (
                   <span className="library-public" title="This version is public, so your changes show there as they save.">
                     Public &middot; changes go live
@@ -861,7 +870,8 @@ function App() {
               <ChordChartView
                 title={title}
                 songKey={key}
-                onSongKeyChange={(k) => update({ key: k })}
+                onSongKeyChange={(k) => changeKey(k)}
+                allowMinorSwitch
                 blocks={blocks}
                 arrangement={arrangement}
                 fontId={chartFontId}
@@ -882,7 +892,7 @@ function App() {
                 initialLyrics={lyrics}
                 credits={credits}
                 onCreditsChange={(c) => update({ credits: c })}
-                onChange={(t, k, l) => update({ title: t, key: k, lyrics: l })}
+                onChange={(t, k, l) => changeKey(k, { title: t, lyrics: l })}
                 onImportChordPro={(t, k, text) => {
                   // Already a chart: go straight to export. Steps 1 and 2 get the plain lyrics and
                   // syllables taken from it, so going back shows them like any other song's.

@@ -19,9 +19,17 @@ export interface Chord {
   bass?: ScaleNote;
 }
 
-export type KeyName =
+export type MajorKeyName =
   | 'C' | 'G' | 'D' | 'A' | 'E' | 'B' | 'F#'
   | 'Db' | 'Ab' | 'Eb' | 'Bb' | 'F';
+
+export type MinorKeyName =
+  | 'Am' | 'Em' | 'Bm' | 'F#m' | 'C#m' | 'G#m' | 'D#m'
+  | 'Bbm' | 'Fm' | 'Cm' | 'Gm' | 'Dm';
+
+/** A song's key. Chords are stored as scale numbers counted from the key's relative major
+ * (Em counts from G), so a minor key and its relative major spell every chord the same way. */
+export type KeyName = MajorKeyName | MinorKeyName;
 
 /** 'instrumental' covers chord-only parts: intro, turn, midtro, tag, interlude, outro, ... */
 export type SectionType = 'verse' | 'chorus' | 'bridge' | 'instrumental' | 'other';

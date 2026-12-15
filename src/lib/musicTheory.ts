@@ -1,29 +1,72 @@
-import type { Chord, KeyName, ScaleDegree, ScaleNote } from '../types';
+import type { Chord, KeyName, MajorKeyName, MinorKeyName, ScaleDegree, ScaleNote } from '../types';
 
-export const KEY_NAMES: KeyName[] = ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'Db', 'Ab', 'Eb', 'Bb', 'F'];
+/** Major keys around the circle of fifths. */
+export const MAJOR_KEYS: MajorKeyName[] = ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'Db', 'Ab', 'Eb', 'Bb', 'F'];
+/** Each major key's relative minor, in the same order. */
+export const MINOR_KEYS: MinorKeyName[] = ['Am', 'Em', 'Bm', 'F#m', 'C#m', 'G#m', 'D#m', 'Bbm', 'Fm', 'Cm', 'Gm', 'Dm'];
+/** Every key a song can be in. */
+export const KEY_NAMES: KeyName[] = [...MAJOR_KEYS, ...MINOR_KEYS];
 
 // The same keys in pitch order, for stepping up or down a half step at a time.
-const CHROMATIC_KEYS: KeyName[] = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const CHROMATIC_MAJOR: MajorKeyName[] = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const CHROMATIC_MINOR: MinorKeyName[] = ['Cm', 'C#m', 'Dm', 'D#m', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'Bbm', 'Bm'];
 
-/** The key `semitones` half steps above (or, if negative, below) the given one. */
+export function isMinorKey(key: KeyName): key is MinorKeyName {
+  return key.endsWith('m');
+}
+
+/** The keys of the same kind (major or minor) as this one, around the circle of fifths. */
+export function keysLike(key: KeyName): KeyName[] {
+  return isMinorKey(key) ? MINOR_KEYS : MAJOR_KEYS;
+}
+
+/** "G Major", "E Minor". */
+export function keyLabel(key: KeyName): string {
+  return isMinorKey(key) ? `${key.slice(0, -1)} Minor` : `${key} Major`;
+}
+
+/** The major key whose scale numbers a key's chords are counted from: itself, or for a minor
+ * key its relative major (Em -> G). */
+function relativeMajor(key: KeyName): MajorKeyName {
+  return isMinorKey(key) ? MAJOR_KEYS[MINOR_KEYS.indexOf(key)] : key;
+}
+
+/** The key `semitones` half steps above (or, if negative, below) the given one, still major or
+ * still minor. */
 export function transposeKey(key: KeyName, semitones: number): KeyName {
-  const i = CHROMATIC_KEYS.indexOf(key);
-  return CHROMATIC_KEYS[(((i + semitones) % 12) + 12) % 12];
+  const keys: KeyName[] = isMinorKey(key) ? CHROMATIC_MINOR : CHROMATIC_MAJOR;
+  const i = keys.indexOf(key);
+  return keys[(((i + semitones) % 12) + 12) % 12];
 }
 
-/** Half steps up (0-11) from one key to another. */
+/** Half steps up (0-11) from one key to another. Between a major and a minor key this counts
+ * between their relative majors, so G to Em is 0: the chords are spelled the same. */
 export function semitonesBetween(from: KeyName, to: KeyName): number {
-  return (((CHROMATIC_KEYS.indexOf(to) - CHROMATIC_KEYS.indexOf(from)) % 12) + 12) % 12;
+  return (((CHROMATIC_MAJOR.indexOf(relativeMajor(to)) - CHROMATIC_MAJOR.indexOf(relativeMajor(from))) % 12) + 12) % 12;
 }
 
-/** Reads a key name as written ("D", "Bb", "C#", "d"), matching it to the app's spelling of that
- * key (C# is Db), or null if it isn't a key. */
+/** `key`, as the same kind of key (major or minor) as `like`: a set saved with a song in G,
+ * after the song was switched to E minor, plays it in Em. */
+export function keyLike(like: KeyName, key: KeyName): KeyName {
+  return isMinorKey(like) === isMinorKey(key) ? key : transposeKey(like, semitonesBetween(like, key));
+}
+
+/** Sorts keys by their tonic from C (C, Cm, Db, C#m, D, ...). */
+export function keyRank(key: KeyName): number {
+  return isMinorKey(key) ? CHROMATIC_MINOR.indexOf(key) + 0.5 : CHROMATIC_MAJOR.indexOf(key);
+}
+
+/** Reads a key name as written ("D", "Bb", "C#", "d", "Em", "F# minor"), matching it to the
+ * app's spelling of that key (C# is Db, Ebm is D#m), or null if it isn't a key. */
 export function keyFromName(name: string): KeyName | null {
-  const trimmed = name.trim();
-  const normalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
-  const parsed = parseNoteName(normalized);
+  const match = /^\s*([A-Ga-g][#b♯♭]*)\s*(m|min|minor|maj|major)?\s*$/i.exec(name);
+  if (!match) return null;
+  const note = match[1].charAt(0).toUpperCase() + match[1].slice(1).replace(/♯/g, '#').replace(/♭/g, 'b');
+  const parsed = parseNoteName(note);
   if (!parsed) return null;
-  return CHROMATIC_KEYS[((parsed.pitch % 12) + 12) % 12];
+  const pitch = ((parsed.pitch % 12) + 12) % 12;
+  const minor = !!match[2] && /^m(in(or)?)?$/i.test(match[2]) && match[2] !== 'M';
+  return minor ? CHROMATIC_MINOR[pitch] : CHROMATIC_MAJOR[pitch];
 }
 
 const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
@@ -50,7 +93,13 @@ function parseNoteName(name: string): { letter: number; pitch: number } | null {
 }
 
 function tonicOf(key: KeyName) {
-  return parseNoteName(key)!;
+  return parseNoteName(relativeMajor(key))!;
+}
+
+/** A minor key's scale number n is its relative major's number n + 5 (1 in Em is 6 in G); the
+ * notes of natural minor and its relative major are the same, so sharps and flats carry over. */
+function fromKeyDegree(key: KeyName, degree: ScaleDegree): ScaleDegree {
+  return (isMinorKey(key) ? ((degree + 4) % 7) + 1 : degree) as ScaleDegree;
 }
 
 /** Spells a key-relative note as a letter name, e.g. degree 3 in D -> "F#", flat 7 in C -> "Bb". */
@@ -72,13 +121,24 @@ function noteFromName(key: KeyName, name: string): ScaleNote | null {
   return { degree: degree as ScaleDegree, accidental: wrapSemitones(parsed.pitch - diatonicPitch) };
 }
 
-function noteFromNumber(accidental: string, degree: string): ScaleNote {
-  return { degree: Number(degree) as ScaleDegree, accidental: accidental === '#' ? 1 : accidental === 'b' ? -1 : 0 };
+// In a minor key, a typed number counts along its own (natural minor) scale. Many charts write
+// minor-key numbers against the major scale instead (b3, b6, b7), so a flat on those three
+// means the same note as the plain number: in A minor, "b7" and "7" are both G.
+const MINOR_FLAT_DEGREES = [3, 6, 7];
+
+function noteFromNumber(key: KeyName, accidental: string, degree: string): ScaleNote {
+  const n = Number(degree) as ScaleDegree;
+  let shift = accidental === '#' ? 1 : accidental === 'b' ? -1 : 0;
+  if (isMinorKey(key) && shift === -1 && MINOR_FLAT_DEGREES.includes(n)) shift = 0;
+  return { degree: fromKeyDegree(key, n), accidental: shift };
 }
 
-/** The plain triad on a scale degree — what pressing 1-7 places (2, 3, 6 minor; 7 diminished). */
-export function diatonicChord(degree: ScaleDegree): Chord {
-  return { root: { degree, accidental: 0 }, suffix: DIATONIC_SUFFIX[degree - 1] };
+/** The plain triad on a scale degree — what pressing 1-7 places. In a major key 2, 3 and 6 are
+ * minor and 7 diminished; in a minor key the numbers count from its own tonic (1, 4 and 5 minor;
+ * 2 diminished). */
+export function diatonicChord(degree: ScaleDegree, key?: KeyName): Chord {
+  const d = key ? fromKeyDegree(key, degree) : degree;
+  return { root: { degree: d, accidental: 0 }, suffix: DIATONIC_SUFFIX[d - 1] };
 }
 
 export function formatChord(key: KeyName, chord: Chord): string {
@@ -88,7 +148,7 @@ export function formatChord(key: KeyName, chord: Chord): string {
 
 /**
  * Reads a typed chord symbol, either as letters ("Asus", "D2", "F#m/C#") or as Nashville-style
- * numbers ("5sus", "1/3", "b7", "6m7"). A bare number with no suffix follows the 1-7 keys (so "6"
+ * numbers ("5sus", "1/3", "b7", "6m7"), which in a minor key count from its own tonic. A bare number with no suffix follows the 1-7 keys (so "6"
  * is the minor six); anything else is taken literally. Numbers are checked first, so "b7" means
  * the flat-seven chord rather than B7. Returns null if the text isn't a chord.
  */
@@ -98,10 +158,10 @@ export function parseChord(key: KeyName, text: string): Chord | null {
   const numeric = /^([#b]?)([1-7])([^/]*)(?:\/([#b]?)([1-7]))?$/.exec(trimmed);
   if (numeric) {
     const [, acc, degree, suffix, bassAcc, bassDegree] = numeric;
-    const root = noteFromNumber(acc, degree);
+    const root = noteFromNumber(key, acc, degree);
     const chord: Chord =
-      suffix === '' && root.accidental === 0 ? diatonicChord(root.degree) : { root, suffix };
-    if (bassDegree) chord.bass = noteFromNumber(bassAcc, bassDegree);
+      suffix === '' && root.accidental === 0 ? diatonicChord(Number(degree) as ScaleDegree, key) : { root, suffix };
+    if (bassDegree) chord.bass = noteFromNumber(key, bassAcc, bassDegree);
     return chord;
   }
 
@@ -128,4 +188,15 @@ export function chordsEqual(a: Chord, b: Chord): boolean {
 /** True if one of the 1-7 keys already produces this chord, so it doesn't need a palette slot. */
 export function isDiatonicChord(chord: Chord): boolean {
   return ALL_DEGREES.some((d) => chordsEqual(chord, diatonicChord(d)));
+}
+
+/** The same chord, as letters, re-stored for another key: for switching a song between major
+ * and minor without changing any chord (G in a G major song stays G in G minor). */
+export function respellChord(chord: Chord, from: KeyName, to: KeyName): Chord {
+  if (relativeMajor(from) === relativeMajor(to)) return chord;
+  const bass = chord.bass ? `/${spellNote(from, chord.bass)}` : '';
+  const text = spellNote(from, chord.root) + bass;
+  const parsed = parseChord(to, text);
+  if (!parsed) return chord;
+  return { ...parsed, suffix: chord.suffix };
 }

@@ -5,6 +5,7 @@ import type { Section, WordGroup } from './syllables';
 import type { BlockMap } from './arrangement';
 import { DEFAULT_CHORD_FONT_ID } from './chordFonts';
 import { EMPTY_CREDITS } from './credits';
+import { respellChord } from './musicTheory';
 
 /** Bump this, and add a step to upgradeSongDocument, whenever the saved shape changes — songs
  * saved by older versions are migrated on load instead of being thrown away. */
@@ -159,4 +160,15 @@ export function upgradeSongDocument(raw: unknown): UpgradeResult {
   };
   // Future migrations go here, one `if (version < N)` step each, oldest first.
   return { ok: true, doc };
+}
+
+/** The song moved to another key with every chord kept as written: for switching between major
+ * and minor (a song entered in G that is really in E minor or G minor), not for transposing. */
+export function respellSong(doc: Pick<SongDocument, 'key' | 'blocks' | 'palette'>, to: KeyName): Pick<SongDocument, 'key' | 'blocks' | 'palette'> {
+  const respell = (chord: Chord) => respellChord(chord, doc.key, to);
+  const blocks: BlockMap = {};
+  for (const [id, block] of Object.entries(doc.blocks)) {
+    blocks[id] = { ...block, syllables: block.syllables.map((s) => (s.chord ? { ...s, chord: respell(s.chord) } : s)) };
+  }
+  return { key: to, blocks, palette: doc.palette.map(respell) };
 }

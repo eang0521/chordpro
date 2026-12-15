@@ -12,6 +12,9 @@ interface Props {
   title: string;
   songKey: KeyName;
   onSongKeyChange: (key: KeyName) => void;
+  /** Offers the other kind of key (major or minor) too, for the song's own editor. Elsewhere the
+   * key only transposes. */
+  allowMinorSwitch?: boolean;
   blocks: BlockMap;
   arrangement: ArrangementEntry[];
   credits: SongCredits;
@@ -43,6 +46,7 @@ export function SongSheet({
   title,
   songKey,
   onSongKeyChange,
+  allowMinorSwitch,
   blocks,
   arrangement,
   credits,
@@ -71,7 +75,7 @@ export function SongSheet({
           {view === 'chart' ? 'Show ChordPro' : 'Show chart'}
         </button>
         {/* The chart has its own key control. */}
-        {view === 'chordpro' && <KeyControl songKey={songKey} onChange={onSongKeyChange} />}
+        {view === 'chordpro' && <KeyControl songKey={songKey} onChange={onSongKeyChange} allowMinorSwitch={allowMinorSwitch} />}
         <span className="toolbar-spacer" />
         {actions}
       </div>
@@ -98,6 +102,7 @@ export function SongSheet({
           title={title}
           songKey={songKey}
           onSongKeyChange={onSongKeyChange}
+          allowMinorSwitch={allowMinorSwitch}
           blocks={blocks}
           arrangement={arrangement}
           fontId={fontId}

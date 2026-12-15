@@ -27,8 +27,8 @@ export interface Section {
 
 // A line that marks a key change: "Key change", "Key change to D", "Modulate to Eb", "Key of D",
 // "New key: F#". Like section headings, only a line that is nothing else counts.
-const KEY_CHANGE_RE = /^(?:key\s*change|modulat(?:e|ion))(?:\s*(?:to|:|-|–)?\s*(?:the\s+)?(?:key\s+of\s+)?([A-G][#b♯♭]?))?\s*[:.!]?$/i;
-const NEW_KEY_RE = /^(?:new\s+)?key(?:\s+of|\s*:)\s*([A-G][#b♯♭]?)\s*\.?$/i;
+const KEY_CHANGE_RE = /^(?:key\s*change|modulat(?:e|ion))(?:\s*(?:to|:|-|–)?\s*(?:the\s+)?(?:key\s+of\s+)?([A-G][#b♯♭]?(?:\s*(?:minor|min|m)(?![a-z]))?))?\s*[:.!]?$/i;
+const NEW_KEY_RE = /^(?:new\s+)?key(?:\s+of|\s*:)\s*([A-G][#b♯♭]?(?:\s*(?:minor|min|m)(?![a-z]))?)\s*\.?$/i;
 
 function detectKeyChange(line: string): { to: KeyName | null } | null {
   const stripped = line.replace(/^[[(]\s*/, '').replace(/\s*[\])]$/, '').trim();

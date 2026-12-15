@@ -4,7 +4,7 @@ import { newSongId, versionLabel } from '../lib/songDocument';
 import { lastVersion } from '../lib/lastVersion';
 import type { PublicSongStore, PublishedCopy } from '../lib/publicSongStore';
 import { RowMenu } from './RowMenu';
-import { KEY_NAMES, semitonesBetween } from '../lib/musicTheory';
+import { keyRank as rankOfKey } from '../lib/musicTheory';
 import { formatEdited } from '../lib/dates';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { categoryKey, fold, versionCategories } from '../lib/versionCategories';
@@ -51,8 +51,8 @@ const titleOf = (song: SongSummary) => song.title.trim() || 'Untitled';
 // Numbers sort as numbers ("Psalm 9" before "Psalm 150"), and case and accents are ignored.
 const compareTitles = (a: SongSummary, b: SongSummary) =>
   titleOf(a).localeCompare(titleOf(b), undefined, { numeric: true, sensitivity: 'base' });
-// Keys in pitch order from C (C, Db, D, ... B), going by the key each song starts in.
-const keyRank = (song: SongSummary) => (song.keys[0] ? semitonesBetween(KEY_NAMES[0], song.keys[0]) : 12);
+// Keys in pitch order from C (C, Cm, Db, C#m, ... B, Bm), going by the key each song starts in.
+const keyRank = (song: SongSummary) => (song.keys[0] ? rankOfKey(song.keys[0]) : 12);
 
 /** One row of the list: a song, shown by the version it opens on, with all the user's versions. */
 interface SongRow extends SongSummary {

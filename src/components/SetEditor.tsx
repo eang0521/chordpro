@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { KeyName } from '../types';
 import type { SetEntry, SetSongDocument, SetStore, SongSet } from '../lib/setStore';
 import { inChartMode, shareSetUrl } from '../lib/setStore';
 import { versionSuffix, type SongStore, type SongSummary } from '../lib/songStore';
 import type { SongDocument } from '../lib/songDocument';
-import { KEY_NAMES } from '../lib/musicTheory';
+import { keyLike } from '../lib/musicTheory';
+import { KeySelect } from './KeySelect';
 import { songKeysOf } from '../lib/chordChart';
 import { makeId } from '../lib/id';
 import { useAutosave } from '../hooks/useAutosave';
@@ -86,7 +86,7 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
     () =>
       (set?.entries ?? []).map((e): SetSongDocument | null => {
         const doc = docs.get(e.songId);
-        return doc ? { ...doc, key: e.key, capo: e.capo } : null;
+        return doc ? { ...doc, key: keyLike(doc.key, e.key), capo: e.capo } : null;
       }),
     [set?.entries, docs],
   );
@@ -134,7 +134,7 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
     const loaded = await Promise.all(currentSet.entries.map((e) => docs.get(e.songId) ?? songStore.get(e.songId)));
     return currentSet.entries.flatMap((entry, i): SetSongDocument[] => {
       const doc = loaded[i];
-      return doc ? [{ ...doc, key: entry.key, capo: entry.capo }] : [];
+      return doc ? [{ ...doc, key: keyLike(doc.key, entry.key), capo: entry.capo }] : [];
     });
   }
 
@@ -242,18 +242,11 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
                   </span>
                   <label className="set-entry-key">
                     <span>Key</span>
-                    <select
-                      value={entry.key}
-                      onChange={(e) =>
-                        setEntries((entries) => entries.map((x, j) => (j === i ? { ...x, key: e.target.value as KeyName } : x)))
-                      }
-                    >
-                      {KEY_NAMES.map((k) => (
-                        <option key={k} value={k}>
-                          {k}
-                        </option>
-                      ))}
-                    </select>
+                    <KeySelect
+                      value={charts[i]?.key ?? entry.key}
+                      short
+                      onChange={(k) => setEntries((entries) => entries.map((x, j) => (j === i ? { ...x, key: k } : x)))}
+                    />
                   </label>
                   {/* For a guitarist with a capo, set while showing capo charts: the chart shows the
                       chord shapes they play. It's the song's default capo for anyone viewing the
@@ -261,7 +254,7 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
                   {capoCharts && (
                     <CapoSelect
                       capo={entry.capo ?? 0}
-                      keys={charts[i] ? songKeysOf(charts[i].blocks, charts[i].arrangement, entry.key) : [entry.key]}
+                      keys={charts[i] ? songKeysOf(charts[i].blocks, charts[i].arrangement, charts[i].key) : [entry.key]}
                       onChange={(capo) =>
                         setEntries((entries) =>
                           entries.map((x, j) => (j === i ? (capo ? { ...x, capo } : { songId: x.songId, key: x.key }) : x)),

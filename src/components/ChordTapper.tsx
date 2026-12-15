@@ -406,7 +406,7 @@ export function ChordTapper({
       const degree = resolveDegree(e);
       if (degree != null) {
         e.preventDefault();
-        placeChord(diatonicChord(degree));
+        placeChord(diatonicChord(degree, cursorKey));
         return;
       }
       const slot = resolvePaletteSlot(e);
@@ -450,7 +450,7 @@ export function ChordTapper({
       </StepHelp>
       <div className="chord-keys">
         {DEGREES.map((d) => (
-          <ChordKey key={d} hotkey={String(d)} label={formatChord(cursorKey, diatonicChord(d))} onPlace={() => placeChord(diatonicChord(d))} disabled={index < 0} />
+          <ChordKey key={d} hotkey={String(d)} label={formatChord(cursorKey, diatonicChord(d, cursorKey))} onPlace={() => placeChord(diatonicChord(d, cursorKey))} disabled={index < 0} />
         ))}
         {palette.map((chord, i) => (
           <ChordKey

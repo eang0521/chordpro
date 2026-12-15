@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { KeyName, SongCredits } from '../types';
-import { KEY_NAMES } from '../lib/musicTheory';
+import { KeySelect } from './KeySelect';
 import { looksLikeChordPro } from '../lib/chordproParser';
 import { CreditsFields } from './CreditsFields';
 
@@ -41,19 +41,14 @@ export function LyricsInput({ initialTitle, initialKey, initialLyrics, onSubmit,
       </label>
       <label className="field">
         <span>Key</span>
-        <select
+        <KeySelect
           value={key}
-          onChange={(e) => {
-            setKey(e.target.value as KeyName);
-            onChange(title, e.target.value as KeyName, lyrics);
+          both
+          onChange={(k) => {
+            setKey(k);
+            onChange(title, k, lyrics);
           }}
-        >
-          {KEY_NAMES.map((k) => (
-            <option key={k} value={k}>
-              {k} Major
-            </option>
-          ))}
-        </select>
+        />
       </label>
       <label className="field">
         <span>Lyrics</span>
