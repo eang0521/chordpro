@@ -94,6 +94,8 @@ export function ArrangementEditor({ blocks, arrangement, songKey, onChange, onCl
   const seqRef = useRef<HTMLOListElement>(null);
   // A drag ends in a click on whatever's under it; that click shouldn't also select or add.
   const justDragged = useRef(false);
+  // Undoes what a press set up beyond its own listeners.
+  const finishRef = useRef<(() => void) | null>(null);
 
   const selectedEntry = selected !== null ? arrangement[selected] : undefined;
 
@@ -143,12 +145,20 @@ export function ArrangementEditor({ blocks, arrangement, songKey, onChange, onCl
 
   // Where the pointer would drop: before the first chip whose middle is past it, reading the
   // chips left to right and row by row, or at the end. Null when it's nowhere near the song.
-  function insertionPoint(x: number, y: number): number | null {
+  function insertionPoint(x: number, pointerY: number): number | null {
+    let y = pointerY;
     const list = seqRef.current;
     if (!list) return null;
     const box = list.getBoundingClientRect();
-    const slack = 40;
+    // Anywhere near the list counts, above or below it included: the nearest row takes it.
+    const slack = 80;
     if (x < box.left - slack || x > box.right + slack || y < box.top - slack || y > box.bottom + slack) return null;
+    const chipRects = [...list.querySelectorAll<HTMLElement>('[data-seq-index]')].map((c) => c.getBoundingClientRect());
+    if (chipRects.length > 0) {
+      const top = Math.min(...chipRects.map((r) => r.top));
+      const bottom = Math.max(...chipRects.map((r) => r.bottom));
+      y = Math.min(Math.max(y, top + 1), bottom - 1);
+    }
     const chips = [...list.querySelectorAll<HTMLElement>('[data-seq-index]')];
     for (const chip of chips) {
       const r = chip.getBoundingClientRect();
@@ -158,8 +168,15 @@ export function ArrangementEditor({ blocks, arrangement, songKey, onChange, onCl
     return arrangement.length;
   }
 
-  function startPress(e: React.PointerEvent, source: DragSource, label: string) {
+  function startPress(e: React.PointerEvent<HTMLButtonElement>, source: DragSource, label: string) {
     if (e.button !== 0) return;
+    // Otherwise a mouse press can start the browser's own drag (of selected text, say), which
+    // cancels this one partway and loses the drop. Focus is kept by hand.
+    if (e.pointerType === 'mouse') {
+      e.preventDefault();
+      e.currentTarget.focus();
+    }
+    window.getSelection()?.removeAllRanges();
     const startX = e.clientX;
     const startY = e.clientY;
     let dragging = false;
@@ -176,6 +193,7 @@ export function ArrangementEditor({ blocks, arrangement, songKey, onChange, onCl
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
+      finishRef.current?.();
       if (!dragging) return;
       justDragged.current = true;
       setTimeout(() => (justDragged.current = false), 0);
@@ -187,6 +205,9 @@ export function ArrangementEditor({ blocks, arrangement, songKey, onChange, onCl
     };
     const onUp = () => finish(false);
     const onCancel = () => finish(true);
+    const noNativeDrag = (ev: DragEvent) => ev.preventDefault();
+    window.addEventListener('dragstart', noNativeDrag);
+    finishRef.current = () => window.removeEventListener('dragstart', noNativeDrag);
     window.addEventListener('pointermove', onMove, { passive: false });
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
