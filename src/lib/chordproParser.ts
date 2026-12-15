@@ -1,4 +1,4 @@
-import type { ArrangementEntry, Block, KeyName, SectionType, SongCredits } from '../types';
+import type { ArrangementEntry, Block, KeyName, SectionType, SongCredits, SyllableToken } from '../types';
 import { detectSectionHeader, hyphenateWord, normalizeApostrophes } from './syllables';
 import { keyFromName, parseChord, semitonesBetween } from './musicTheory';
 import { makeKeyChange } from './arrangement';
@@ -67,6 +67,25 @@ function splitLineIntoSyllableSpans(plain: string): SyllableSpan[] {
     });
   }
   return spans;
+}
+
+/**
+ * A word broken by a chord between its parts is written "[E]glori- [B] fy": a hyphen right after
+ * a letter, then the chords, then the rest of the word. It's still one word, so the hyphen goes
+ * and the rest carries on the word. A real hyphenated word ("well-known") has no space after
+ * its hyphen, and a dash between words ("Lord - you") has none before, so neither is touched.
+ */
+function joinHyphenatedWords(line: SyllableToken[]): void {
+  line.forEach((tok, i) => {
+    if (tok.isChordSlot || !/\p{L}-$/u.test(tok.text)) return;
+    let k = i + 1;
+    while (k < line.length && line[k].isChordSlot) k++;
+    const rest = line[k];
+    if (!rest || k === i + 1) return;
+    tok.text = tok.text.slice(0, -1);
+    if (tok.chordOffset && tok.chordOffset >= tok.text.length) delete tok.chordOffset;
+    rest.isWordStart = false;
+  });
 }
 
 function findSpanForOffset(spans: SyllableSpan[], offset: number): SyllableSpan | null {
@@ -259,6 +278,7 @@ export function parseChordProText(text: string, fallbackTitle: string, fallbackK
 
       let pendingBar = false;
       let lineStart = true;
+      const lineFrom = block.syllables.length;
       /** A syllable's text, cut so each chord written inside it gets a piece of its own. */
       type Piece = { text: string; isWordStart: boolean; label?: string; offset: number; isSlot: boolean };
       const piecesOf = (item: Exclude<Item, { kind: 'bar' }>): Piece[] => {
@@ -314,6 +334,7 @@ export function parseChordProText(text: string, fallbackTitle: string, fallbackK
           lineStart = false;
         });
       });
+      joinHyphenatedWords(block.syllables.slice(lineFrom));
     });
 
   // An instrumental section whose chords haven't been filled in yet exports with no lines; give

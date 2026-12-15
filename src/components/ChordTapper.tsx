@@ -74,6 +74,8 @@ export function ChordTapper({
   const [clipboard, setClipboard] = useState<ChordMark[] | null>(null);
   const undoRef = useRef<BlockMap[]>([]);
   const draggingRef = useRef(false);
+  // The syllable under the mouse, so * can move the chord pointed at without clicking it first.
+  const hoverRef = useRef(-1);
   // Clicking and highlighting only scroll the lyrics when the cursor goes off-screen; tapping
   // through with the keyboard keeps the current line centered (see LyricFlow).
   const [scrollMode, setScrollMode] = useState<'center' | 'reveal'>('center');
@@ -301,6 +303,45 @@ export function ChordTapper({
     updateRange(index, index, (tok) => ({ ...tok, paren: tok.paren ? undefined : true }));
   }
 
+  /**
+   * Moves chords a letter later in their syllables, for a chord that lands just after the
+   * syllable starts (syncopation): "[G]Glo" becomes "G[G]lo". Each press moves one more letter;
+   * past the last letter it goes back to the start. Works on the highlight, else the chord under
+   * the mouse, else the current syllable.
+   */
+  function syncopate() {
+    const hovered = hoverRef.current;
+    // A chord under the mouse wins; failing that the cursor's, so a stray mouse doesn't get in the way.
+    const one = hovered >= 0 && syllables[hovered]?.chord ? hovered : index >= 0 ? index : hovered;
+    const [start, end] = selCount > 1 ? [selStart, selEnd] : [one, one];
+    if (start < 0) return;
+    const targets = syllables.slice(start, end + 1).filter((s) => s.chord && !s.isChordSlot);
+    if (targets.length === 0) {
+      flash(
+        syllables.slice(start, end + 1).some((s) => s.chord) ? 'Chords with no lyric under them have no letters to move along' : 'Put a chord here first, then press * to move it a letter later',
+        true,
+      );
+      return;
+    }
+    let wrapped = 0;
+    updateRange(start, end, (tok) => {
+      if (!tok.chord || tok.isChordSlot) return tok;
+      const at = tok.chordOffset ?? 0;
+      // The next letter after the chord's (punctuation and apostrophes are skipped).
+      let next = -1;
+      for (let i = at + 1; i < tok.text.length; i++) {
+        if (/[\p{L}\p{N}]/u.test(tok.text[i])) {
+          next = i;
+          break;
+        }
+      }
+      if (next < 0) wrapped++;
+      return { ...tok, chordOffset: next < 0 ? undefined : next };
+    });
+    const what = targets.length === 1 ? 'the chord' : `${targets.length} chords`;
+    flash(wrapped === targets.length ? `Moved ${what} back to the start of the syllable` : `Moved ${what} a letter later`);
+  }
+
   function openTyping() {
     if (index < 0) return;
     setTyped('');
@@ -364,6 +405,12 @@ export function ChordTapper({
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         e.preventDefault();
         moveTo((index < 0 ? -1 : index) + (e.key === 'ArrowRight' ? 1 : -1), e.shiftKey);
+        return;
+      }
+      // Before the cursor check: it can move the chord under the mouse with no syllable selected.
+      if (e.key === '*') {
+        e.preventDefault();
+        if (!e.repeat) syncopate();
         return;
       }
       if (index < 0) return;
@@ -442,6 +489,9 @@ export function ChordTapper({
           count out the beats of the chord before it (<code>G / / / | C / / /</code>). <kbd>|</kbd> puts a bar
           line before the current chord, and <kbd>(</kbd> puts it in parentheses, <code>(G)</code>, for a chord
           leading into a turn or midtro that's harder to time. <kbd>Backspace</kbd> on an empty slot removes it.{' '}
+          <strong>Syncopation:</strong> <kbd>*</kbd> moves a chord a letter later in its syllable, for a chord played
+          just after the syllable starts (<code>G[G]lory</code>). Press it again to move it further; past the last
+          letter it goes back to the start. It works on the highlighted chords, or the chord under the mouse.{' '}
           <strong>Copy and paste:</strong> drag across syllables (or <kbd>Shift</kbd>+click,{' '}
           <kbd>Shift</kbd>+<kbd>&larr;</kbd>/<kbd>&rarr;</kbd>) to highlight them, then <kbd>Ctrl</kbd>+<kbd>C</kbd>{' '}
           to copy their chords or <kbd>Ctrl</kbd>+<kbd>X</kbd> to cut them. Highlight where they should go and
@@ -498,7 +548,12 @@ export function ChordTapper({
         )}
         {message && <span className={message.isError ? 'warning' : 'notice'}> &mdash; {message.text}</span>}
       </div>
-      <div className="lyric-display">
+      <div
+        className="lyric-display"
+        onMouseLeave={() => {
+          hoverRef.current = -1;
+        }}
+      >
         <LyricFlow
           syllables={syllables}
           currentIndex={index}
@@ -513,6 +568,7 @@ export function ChordTapper({
             moveTo(i, e.shiftKey);
           }}
           onSyllableMouseEnter={(i) => {
+            hoverRef.current = i;
             if (draggingRef.current) moveTo(i, true);
           }}
         />

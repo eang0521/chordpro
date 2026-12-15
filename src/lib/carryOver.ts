@@ -8,6 +8,7 @@ import type { ArrangementEntry, Block, SyllableToken } from '../types';
 import type { BlockMap } from './arrangement';
 import { isKeyChange } from './arrangement';
 import type { WordGroup } from './syllables';
+import { makeId } from './id';
 
 /** Text compared loosely, so "Lord," still matches "lord" after a punctuation or case edit. */
 function matchKey(text: string): string {
@@ -115,6 +116,17 @@ function matchBlocks(oldBlocks: Block[], newBlocks: Block[]): Map<string, Block>
   pass((b) => `${b.type}|${label(b)}`);
   // Not for unlabeled sections: an unlabeled chord-only line must stay unmatched to be kept.
   pass((b) => label(b) || `|${b.type}`);
+  // A chord-only section renamed after it was made ("Intro" in the lyrics, "Intro/Turn" on the
+  // chart) still pairs with one whose name shares a word, or the chart would get an empty copy.
+  const names = (b: Block) => new Set(label(b).split(/[\s/\d.\-:]+/).filter(Boolean));
+  newBlocks.forEach((b) => {
+    if (matches.has(b.id) || hasLyrics(b)) return;
+    const mine = names(b);
+    const old = oldBlocks.find((o) => !used.has(o) && !hasLyrics(o) && o.type === b.type && [...names(o)].some((n) => mine.has(n)));
+    if (!old) return;
+    matches.set(b.id, old);
+    used.add(old);
+  });
   return matches;
 }
 
@@ -124,6 +136,83 @@ function leadingLyric(tokens: SyllableToken[], start: number): boolean {
   let i = start + 1;
   while (i < tokens.length && tokens[i].isChordSlot && !tokens[i].isLineStart) i++;
   return i < tokens.length && !tokens[i].isChordSlot && !tokens[i].isLineStart;
+}
+
+/** A block's lyric syllables split into words (each a run starting at a word start). */
+function wordsOf(tokens: SyllableToken[]): SyllableToken[][] {
+  const words: SyllableToken[][] = [];
+  tokens.forEach((t) => {
+    if (t.isChordSlot) return;
+    if (t.isWordStart || words.length === 0) words.push([t]);
+    else words[words.length - 1].push(t);
+  });
+  return words;
+}
+
+const letters = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]/gu) ?? [];
+
+/**
+ * A word can be split further on step 3 than on step 2, to hold an extra chord ("ni·ght", where
+ * step 2 has "night") — in ChordPro text, say, which can also break it unlike step 2 does
+ * ("maje·sty" for ma·jes·ty). Rebuilding from step 2 would join it back up and drop that chord,
+ * so an unchanged word is cut where the old syllables were, letter for letter, unless its split
+ * was changed on step 2 (`resplit` says which of the new block's words, in order, may be).
+ */
+function keepOldSplits(oldBlock: Block, newBlock: Block, resplit: (word: number) => boolean): Block {
+  // Every lyric letter of the old block, and which of them start a syllable.
+  const oldLetters: string[] = [];
+  const oldStarts = new Set<number>();
+  lyricsOf(oldBlock).forEach((t) => {
+    const ls = letters(t.text);
+    if (ls.length) oldStarts.add(oldLetters.length);
+    oldLetters.push(...ls);
+  });
+  const newWords = wordsOf(newBlock.syllables);
+  const newLetters = newWords.flatMap((w) => letters(w.map((t) => t.text).join('')));
+  const toOld = new Map(alignSequences(oldLetters, newLetters).map(([o, n]) => [n, o]));
+
+  const replace = new Map<SyllableToken, SyllableToken[]>();
+  let at = 0; // the word's first letter in newLetters
+  newWords.forEach((word, wi) => {
+    const text = word.map((t) => t.text).join('');
+    const count = letters(text).length;
+    const first = at;
+    at += count;
+    if (!resplit(wi) || count < 2) return;
+    // Cut before each letter that started an old syllable, where the old letters run on unbroken.
+    const cuts: number[] = [];
+    for (let k = 1; k < count; k++) {
+      const o = toOld.get(first + k);
+      if (o !== undefined && oldStarts.has(o) && toOld.get(first + k - 1) === o - 1) cuts.push(k);
+    }
+    // Only where the old block had the whole word: otherwise it's a changed word, left as built.
+    const covered = Array.from({ length: count }, (_, k) => toOld.has(first + k)).every(Boolean);
+    if (!covered) return;
+    const now = word.slice(1).map((_, k) => letters(word.slice(0, k + 1).map((t) => t.text).join('')).length);
+    if (cuts.join() === now.join()) return;
+    // Raw text offsets of the cuts (punctuation stays with the letter before it).
+    const pieces: string[] = [];
+    let letterIndex = 0;
+    let piece = '';
+    for (const ch of text) {
+      const isLetter = /[\p{L}\p{N}]/u.test(ch);
+      if (isLetter && cuts.includes(letterIndex) && piece) {
+        pieces.push(piece);
+        piece = '';
+      }
+      piece += ch;
+      if (isLetter) letterIndex++;
+    }
+    pieces.push(piece);
+    const [head] = word;
+    replace.set(head, pieces.map((p, k) => (k === 0
+      ? { ...head, text: p }
+      : { ...head, id: makeId(), text: p, isWordStart: false, isLineStart: false, gapBefore: undefined })));
+    word.slice(1).forEach((t) => replace.set(t, []));
+  });
+  if (replace.size === 0) return newBlock;
+  const syllables = newBlock.syllables.flatMap((t) => replace.get(t) ?? [t]).map((t, i) => ({ ...t, localIndex: i }));
+  return { ...newBlock, syllables };
 }
 
 /** The new block's tokens with the old block's chords, bar lines and chord slots carried over. */
@@ -183,6 +272,8 @@ function carryOverTokens(oldBlock: Block, newBlock: Block, report: CarryOverRepo
       return;
     }
     let slot = withBlock(old);
+    // A slot starting a line begins a run of its own, even right after the last line's slots.
+    if (old.isLineStart) slotAt = null;
     if (slotAt === null) {
       slotAt = anchor;
       const leadsInto = old.isLineStart ? leadingLyric(oldBlock.syllables, k) : false;
@@ -213,28 +304,57 @@ function carryOverTokens(oldBlock: Block, newBlock: Block, report: CarryOverRepo
 }
 
 /**
+ * Which of the new word groups kept the same syllables as before on step 2 (`old` is the word
+ * groups as step 2 opened, `next` as it was submitted). Only those may get back a finer split
+ * made on step 3; a word re-split on step 2 keeps its new split.
+ */
+function unchangedOnStep2(old: WordGroup[], next: WordGroup[]): boolean[] {
+  const word = (g: WordGroup) => g.syllables.join('');
+  const unchanged = new Array<boolean>(next.length).fill(false);
+  alignSequences(old.map(word), next.map(word)).forEach(([oi, ni]) => {
+    unchanged[ni] = old[oi].syllables.join('\u00b7') === next[ni].syllables.join('\u00b7');
+  });
+  // Words in the same order as the built blocks have them (a group with no text makes none).
+  return unchanged.filter((_, i) => next[i].syllables.some((s) => s.length > 0));
+}
+
+/**
  * Carries the earlier chords, chord slots, repeats and arrangement over to sections rebuilt from
  * edited lyrics. Sections are matched by heading. The old arrangement (its order, repeated
  * sections and key changes) is kept as long as it still makes sense; a section that's new in the
  * lyrics goes in after the one before it, and a section whose heading is gone is left out.
+ * With `groups` (step 2's word groups as it opened and as submitted), an unchanged word that was
+ * split further on step 3 keeps that split, and the chords on it.
  */
 export function carryOverBlocks(
   oldBlocks: BlockMap,
   oldArrangement: ArrangementEntry[],
   newBlocks: Block[],
   newArrangement: ArrangementEntry[],
+  groups?: { old: WordGroup[]; next: WordGroup[] },
 ): { blocks: Block[]; arrangement: ArrangementEntry[]; report: CarryOverReport | null } {
-  const oldList = Object.values(oldBlocks);
+  // In song order, so the nth "Chorus" pairs with the nth one sung (a song can have two different ones).
+  const order = oldArrangement.filter((e): e is string => !isKeyChange(e));
+  const rank = (b: Block) => (order.includes(b.id) ? order.indexOf(b.id) : order.length);
+  const oldList = Object.values(oldBlocks).sort((a, b) => rank(a) - rank(b));
   if (oldList.length === 0) {
     return { blocks: newBlocks, arrangement: newArrangement, report: null };
   }
 
   const report: CarryOverReport = { kept: 0, dropped: 0 };
   const matches = matchBlocks(oldList, newBlocks);
+  const unchanged = groups ? unchangedOnStep2(groups.old, groups.next) : null;
+  let wordsBefore = 0; // words in the blocks before this one, to index `unchanged`
   const blocks = newBlocks.map((b) => {
+    const first = wordsBefore;
+    wordsBefore += wordsOf(b.syllables).length;
     const old = matches.get(b.id);
     if (!old) return b;
-    return { ...b, ...(old.repeat ? { repeat: old.repeat } : {}), syllables: carryOverTokens(old, b, report) };
+    const resplit = (w: number) => !!unchanged?.[first + w];
+    const block = unchanged ? keepOldSplits(old, b, resplit) : b;
+    // A chord-only section keeps its name from the chart, as it keeps its chords.
+    const label = hasLyrics(b) || hasLyrics(old) ? block.label : old.label;
+    return { ...block, label, ...(old.repeat ? { repeat: old.repeat } : {}), syllables: carryOverTokens(old, block, report) };
   });
   const newIdFor = new Map([...matches].map(([newId, old]) => [old.id, newId]));
 

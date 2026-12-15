@@ -27,10 +27,28 @@ export function songToChordPro(song: Song): string {
   let currentLine = '';
   let openSection: WrappedSectionType | null = null;
   let repeat = 1;
+  // What was last written on the line, for a chord between two parts of one word: "glori-" then
+  // "[B]", then " fy", so it's read back as one word ("[E]glori- [B] fy").
+  let last: 'lyric' | 'slot-in-word' | 'other' = 'other';
+
+  /** A chord slot partway through a word: lyrics of the same word before and after it on the line. */
+  function insideWord(i: number): boolean {
+    const syls = song.syllables;
+    let k = i + 1;
+    while (k < syls.length && syls[k].isChordSlot && !syls[k].isLineStart) k++;
+    const after = syls[k];
+    if (!after || after.isLineStart || after.isWordStart || after.localIndex === 0) return false;
+    for (let p = i; p >= 0; p--) {
+      if (!syls[p].isChordSlot) return true;
+      if (syls[p].isLineStart) return false;
+    }
+    return false;
+  }
 
   function flushLine() {
     if (currentLine.length > 0) lines.push(currentLine);
     currentLine = '';
+    last = 'other';
   }
 
   function closeOpenSection() {
@@ -78,13 +96,16 @@ export function songToChordPro(song: Song): string {
       markRepeat();
       return;
     }
-    if (syl.isWordStart && currentLine.length > 0) currentLine += ' ';
+    const inWord = !!syl.isChordSlot && insideWord(i);
+    if (inWord && last === 'lyric') currentLine += '-';
+    if ((syl.isWordStart || (!syl.isChordSlot && last === 'slot-in-word')) && currentLine.length > 0) currentLine += ' ';
     // Chords with no lyric under them (slots) are written as "[G] | [C]", the usual ChordPro way
     // to write a turnaround or instrumental line.
     if (syl.bar && (syl.chord || syl.beat)) currentLine += '| ';
     // A beat mark is written bare, as in "[G] / / / | [C] / / /".
     if (syl.isChordSlot && !syl.chord) {
       currentLine += BEAT_MARK;
+      last = inWord ? 'slot-in-word' : 'other';
       markRepeat();
       return;
     }
@@ -94,6 +115,7 @@ export function songToChordPro(song: Song): string {
     // A chord in parentheses keeps them inside its brackets: "[(G)]".
     if (syl.chord) currentLine += `[${withParen(formatChord(transposeKey(song.key, syl.keyShift ?? 0), syl.chord), syl.paren)}]`;
     currentLine += syl.text.slice(at);
+    last = syl.isChordSlot ? (inWord ? 'slot-in-word' : 'other') : 'lyric';
     markRepeat();
   });
   flushLine();

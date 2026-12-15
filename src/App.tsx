@@ -19,6 +19,7 @@ import { SetPasswordDialog } from './components/SetPasswordDialog';
 import { CreditsFields } from './components/CreditsFields';
 import { parseChordProText } from './lib/chordproParser';
 import { lyricStepsFromBlocks } from './lib/chordproLyrics';
+import { withLyricsFromChart } from './lib/lyricsSync';
 import { SONG_SCHEMA_VERSION, emptySongDocument, isBlankSong, newSongId, respellSong, type SongDocument } from './lib/songDocument';
 import { isMinorKey } from './lib/musicTheory';
 import {
@@ -177,13 +178,19 @@ function App() {
 
   // The open song, as it's saved (its print options aside: see savedPrintOptions).
   const [song, setSong] = useState<SongDocument>(initialDraft);
-  const update = useCallback((patch: Partial<SongDocument>) => setSong((prev) => ({ ...prev, ...patch })), []);
-  const updateBlocks = useCallback((fn: (prev: BlockMap) => BlockMap) => setSong((prev) => ({ ...prev, blocks: fn(prev.blocks) })), []);
+  // Edits to the chart (a blank line, a renamed section, a key change) show in steps 1 and 2 too.
+  const update = useCallback((patch: Partial<SongDocument>) => setSong((prev) => withLyricsFromChart({ ...prev, ...patch })), []);
+  const updateBlocks = useCallback(
+    (fn: (prev: BlockMap) => BlockMap) => setSong((prev) => withLyricsFromChart({ ...prev, blocks: fn(prev.blocks) })),
+    [],
+  );
   // Another key of the same kind transposes the song (chords are stored relative to the key).
   // Switching between major and minor only relabels it: every chord stays as written.
   const changeKey = useCallback(
     (to: KeyName, patch: Partial<SongDocument> = {}) =>
-      setSong((prev) => (isMinorKey(prev.key) === isMinorKey(to) ? { ...prev, ...patch, key: to } : { ...prev, ...patch, ...respellSong(prev, to) })),
+      setSong((prev) =>
+        withLyricsFromChart(isMinorKey(prev.key) === isMinorKey(to) ? { ...prev, ...patch, key: to } : { ...prev, ...patch, ...respellSong(prev, to) }),
+      ),
     [],
   );
   const { id: songId, step, title, key, lyrics, wordGroups, sections, blocks, arrangement, palette, credits, workId, versionName } = song;
@@ -435,15 +442,23 @@ function App() {
 
   // Re-derives title/key/blocks/arrangement from hand-edited ChordPro text, so the visual chart
   // and Word doc export (both driven by blocks/arrangement, not the raw text) stay in sync with
-  // manual edits instead of silently going stale.
-  function applyChordProEdits(text: string, fallbackTitle = title, fallbackKey = key) {
+  // manual edits instead of silently going stale. Steps 1 and 2 are refilled from the new chart
+  // too: otherwise going back to them shows the old lyrics, and continuing drops the chords on
+  // anything the ChordPro text added (a line, a section, a word split for an extra chord).
+  function applyChordProEdits(text: string, fallbackTitle = title, fallbackKey = key, extra: Partial<SongDocument> = {}) {
     const parsed = parseChordProText(text, fallbackTitle, fallbackKey);
+    const blockMap = Object.fromEntries(parsed.blocks.map((b) => [b.id, b]));
+    const steps = lyricStepsFromBlocks(blockMap, parsed.arrangement, parsed.key);
     update({
       title: parsed.title,
       key: parsed.key,
-      blocks: Object.fromEntries(parsed.blocks.map((b) => [b.id, b])),
+      blocks: blockMap,
       arrangement: parsed.arrangement,
       ...(parsed.credits ? { credits: parsed.credits } : {}),
+      lyrics: steps.lyrics,
+      wordGroups: steps.wordGroups,
+      sections: steps.sections,
+      ...extra,
     });
     return parsed;
   }
@@ -892,17 +907,12 @@ function App() {
                 initialLyrics={lyrics}
                 credits={credits}
                 onCreditsChange={(c) => update({ credits: c })}
-                onChange={(t, k, l) => changeKey(k, { title: t, lyrics: l })}
+                onChange={(t, k, l, chart) => changeKey(k, { title: t, lyrics: l, ...chart })}
+                chart={arrangement.length > 0 ? { blocks, arrangement, wordGroups } : null}
                 onImportChordPro={(t, k, text) => {
                   // Already a chart: go straight to export. Steps 1 and 2 get the plain lyrics and
                   // syllables taken from it, so going back shows them like any other song's.
-                  const parsed = applyChordProEdits(text, t, k);
-                  const steps = lyricStepsFromBlocks(
-                    Object.fromEntries(parsed.blocks.map((b) => [b.id, b])),
-                    parsed.arrangement,
-                    parsed.key,
-                  );
-                  update({ lyrics: steps.lyrics, wordGroups: steps.wordGroups, sections: steps.sections, step: 'export' });
+                  applyChordProEdits(text, t, k, { step: 'export' });
                 }}
                 onSubmit={(t, k, l) => {
                   const { groups, sections: parsedSections } = parseLyricsToWordGroups(l);
@@ -927,7 +937,7 @@ function App() {
                 onSubmit={(groups: WordGroup[]) => {
                   const built = wordGroupsToBlocks(groups, sections, key);
                   // Chords, chord slots and the arrangement from before stay wherever the lyrics still match.
-                  const carried = carryOverBlocks(blocks, arrangement, built.blocks, built.arrangement);
+                  const carried = carryOverBlocks(blocks, arrangement, built.blocks, built.arrangement, { old: wordGroups, next: groups });
                   update({
                     wordGroups: groups,
                     blocks: Object.fromEntries(carried.blocks.map((b) => [b.id, b])),

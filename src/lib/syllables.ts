@@ -31,7 +31,13 @@ const KEY_CHANGE_RE = /^(?:key\s*change|modulat(?:e|ion))(?:\s*(?:to|:|-|–)?\s
 const NEW_KEY_RE = /^(?:new\s+)?key(?:\s+of|\s*:)\s*([A-G][#b♯♭]?(?:\s*(?:minor|min|m)(?![a-z]))?)\s*\.?$/i;
 
 function detectKeyChange(line: string): { to: KeyName | null } | null {
-  const stripped = line.replace(/^[[(]\s*/, '').replace(/\s*[\])]$/, '').trim();
+  // Brackets around the whole heading go, but not the ")" closing a repeat count ("Bridge (3x)").
+  const trimmed = line.trim();
+  const opened = /^[[(]/.test(trimmed);
+  const stripped = trimmed
+    .replace(/^[[(]\s*/, '')
+    .replace(opened || !trimmed.includes('(') ? /\s*[\])]$/ : /\s*\]$/, '')
+    .trim();
   const match = KEY_CHANGE_RE.exec(stripped) ?? NEW_KEY_RE.exec(stripped);
   if (!match) return null;
   const name = match[1]?.replace('♯', '#').replace('♭', 'b');
@@ -92,10 +98,17 @@ const VERSE_SHORTHAND_RE = /^vs?\.?\s*(\d+)\s*[.:]?$/i;
 /** The section a heading line names ("Verse 2", "[Pre-Chorus]", "Intro/Turn"), or null for a line
  * that isn't one. */
 export function detectSectionHeader(line: string): { type: SectionType; label: string } | null {
-  const stripped = line.replace(/^[[(]\s*/, '').replace(/\s*[\])]$/, '').trim();
+  // Brackets around the whole heading go, but not the ")" closing a repeat count ("Bridge (3x)").
+  const trimmed = line.trim();
+  const opened = /^[[(]/.test(trimmed);
+  const stripped = trimmed
+    .replace(/^[[(]\s*/, '')
+    .replace(opened || !trimmed.includes('(') ? /\s*[\])]$/ : /\s*\]$/, '')
+    .trim();
   const verse = VERSE_SHORTHAND_RE.exec(stripped);
   if (verse) return { type: 'verse', label: `Verse ${Number(verse[1])}` };
-  const match = stripped.match(SECTION_HEADER_RE);
+  // A repeat count after the name, "Bridge (3x)" or "Chorus (x2)", still makes it a heading.
+  const match = stripped.replace(/\s*\(\s*(?:\d+\s*[x×]|[x×]\s*\d+)\s*\)$/i, '').match(SECTION_HEADER_RE);
   if (!match) return null;
   // A trailing colon ("Pre-Chorus:") just marks it as a heading; it isn't part of the name.
   return { type: classifySectionType(match[1]), label: stripped.replace(/\s*:$/, '') };
