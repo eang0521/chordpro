@@ -1,4 +1,4 @@
-import type { ArrangementEntry, Block, SyllableToken } from '../types';
+import type { ArrangementEntry, Block } from '../types';
 import type { BlockMap } from './arrangement';
 import { blockIdsOf, isKeyChange } from './arrangement';
 
@@ -10,8 +10,8 @@ import { blockIdsOf, isKeyChange } from './arrangement';
 export interface EntryArrangement {
   /** Block ids of the song (and key changes), in the order the set plays them. Unset: the song's own. */
   arrangement?: ArrangementEntry[];
-  /** Each chorus and turn written out only the first time (a later chorus a one-line cue, a later
-   * turn left out), or false for every one in full. Unset: as the song has it (see
+  /** Each chorus and turn written out only the first time (later times left off the chart), or
+   * false for every one each time. Unset: as the song has it (see
    * PrintOptions.repeatAll). */
   chorusOnce?: boolean;
 }
@@ -48,48 +48,6 @@ export function sectionsLeftOut(blocks: BlockMap, songArrangement: ArrangementEn
   return songSections(blocks, songArrangement).filter((b) => !used.has(b.id));
 }
 
-const CUE_SUFFIX = '~cue';
-
-/** The section a chorus's cue stands for (see withChorusOnce); anything else as it is. */
-export function fromCue(entry: ArrangementEntry): ArrangementEntry {
-  return isCueId(entry) && typeof entry === 'string' ? entry.slice(0, -CUE_SUFFIX.length) : entry;
-}
-
-/** True for the block id of a chorus's cue (see withChorusOnce). */
-export function isCueId(id: ArrangementEntry): boolean {
-  return typeof id === 'string' && id.endsWith(CUE_SUFFIX);
-}
-
-/** One cue line of plain words, no chords: what a chorus or turn prints its later times. */
-function cueBlock(block: Block, words: { text: string; isWordStart: boolean }[], keepRepeat: boolean): Block {
-  const cueId = `${block.id}${CUE_SUFFIX}`;
-  const syllables: SyllableToken[] = words.map((w, i) => ({
-    id: `${block.id}-${i}${CUE_SUFFIX}`,
-    text: w.text,
-    isWordStart: w.isWordStart,
-    isLineStart: i === 0,
-    chord: null,
-    blockId: cueId,
-    localIndex: i,
-  }));
-  const { repeat, ...rest } = block;
-  return { ...rest, ...(keepRepeat && repeat ? { repeat } : {}), id: cueId, syllables };
-}
-
-/** A chorus's later times: its first line of words, ending "…". Null for one with no words. */
-function chorusCue(block: Block): Block | null {
-  const firstLine: SyllableToken[] = [];
-  for (const [i, s] of block.syllables.entries()) {
-    if (i > 0 && s.isLineStart) break;
-    if (!s.isChordSlot) firstLine.push(s);
-  }
-  if (!firstLine.some((s) => s.text.trim())) return null;
-  const words = firstLine.map((s) => ({ text: s.text, isWordStart: s.isWordStart }));
-  const last = words[words.length - 1];
-  words[words.length - 1] = { ...last, text: `${last.text.replace(/[\s,.;:!?—–-]+$/, '')}…` };
-  return cueBlock(block, words, false);
-}
-
 /** A section's words, to tell when two choruses are the same one written out twice. */
 function wordsOf(block: Block): string {
   return block.syllables
@@ -122,22 +80,20 @@ function chordSignature(block: Block): string {
 }
 
 /**
- * Every chorus and turn written out the first time only: a later chorus is a one-line cue, and a
- * later turn is left out (as charts are usually written).
- * A chorus counts as sung before if the same section, or one with the same words, came earlier
- * (one with different words, a last chorus that changes, is written out); a turn, if one with the
- * same name and chords did. Intros and endings are always written out.
+ * Every chorus and turn written out the first time only: later times are left off the chart, as
+ * charts are usually written. A chorus counts as sung before if the same section, or one with the
+ * same words, came earlier (one with different words, a last chorus that changes, is written out);
+ * a turn, if one with the same name and chords did. Intros and endings are always written out.
  */
 export function withChorusOnce(blocks: BlockMap, arrangement: ArrangementEntry[]): { blocks: BlockMap; arrangement: ArrangementEntry[] } {
-  // Each chorus's words, and each chords-only section's chords, heard so far.
+  // Each chorus's words, and each chords-only section's name and chords, heard so far.
   const seen = new Set<string>();
-  const extra: BlockMap = {};
-  const next = arrangement.map((entry) => {
-    if (isKeyChange(entry)) return entry;
+  const next = arrangement.filter((entry) => {
+    if (isKeyChange(entry)) return true;
     const block = blocks[entry];
-    if (!block) return entry;
+    if (!block) return true;
     const chordsOnly = isChordsOnly(block) || block.type === 'instrumental';
-    if (block.type !== 'chorus' && !chordsOnly) return entry;
+    if (block.type !== 'chorus' && !chordsOnly) return true;
     // A turn repeats one with the same name (its number aside) and the same chords: a midtro with
     // the intro's chords is still its own section.
     const name = block.label.trim().toLowerCase().replace(/\s*\d+$/, '');
@@ -145,16 +101,11 @@ export function withChorusOnce(blocks: BlockMap, arrangement: ArrangementEntry[]
     // An intro or ending is always written out.
     if (!seen.has(signature) || (chordsOnly && !isTurn(block))) {
       seen.add(signature);
-      return entry;
+      return true;
     }
-    // A turn heard before is just left out; a chorus is a cue, so the order still reads.
-    if (chordsOnly) return null;
-    const cue = extra[`${entry}${CUE_SUFFIX}`] ?? chorusCue(block);
-    if (!cue) return entry;
-    extra[cue.id] = cue;
-    return cue.id;
+    return false;
   });
-  return { blocks: { ...blocks, ...extra }, arrangement: next.filter((e): e is ArrangementEntry => e !== null) };
+  return { blocks, arrangement: next };
 }
 
 /** A song's blocks and arrangement as the set plays them. */

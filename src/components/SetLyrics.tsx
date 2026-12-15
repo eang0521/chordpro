@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { SetSongDocument } from '../lib/setStore';
 import type { SetView } from '../hooks/useSetView';
-import { fromCue } from '../lib/setArrangement';
 import { DEFAULT_LYRICS_OPTIONS, setLyricsText, songLyricsText, type LyricsTextOptions } from '../lib/lyricsText';
 
 const OPTIONS_KEY = 'chordpro.setLyricsOptions';
@@ -39,9 +38,9 @@ export function SetLyrics({ songs }: { songs: (SetSongDocument | null)[] }) {
   const lyrics = useMemo(
     () =>
       songs.map((doc) =>
-        // A chorus the charts write out once (a cue the later times) is the whole chorus here:
-        // "Repeated sections" decides whether the words come again.
-        doc ? { title: doc.title, lyrics: songLyricsText(doc.blocks, doc.arrangement.map(fromCue), options) } : null,
+        // Every time a chorus is sung, even one the charts write out once: "Repeated sections"
+        // decides whether the words come again.
+        doc ? { title: doc.title, lyrics: songLyricsText(doc.blocks, doc.lyricsArrangement ?? doc.arrangement, options) } : null,
       ),
     [songs, options],
   );

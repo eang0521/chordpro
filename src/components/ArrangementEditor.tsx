@@ -456,8 +456,8 @@ export function ArrangementEditor({ blocks, arrangement, songKey, onChange, onCl
             <label className="arr-check">
               <input type="checkbox" checked={!set.chorusOnce} onChange={(e) => set.onChorusOnceChange(!e.target.checked)} />
               <span>
-                <strong>Repeat choruses and turns</strong>: write out every chorus and turn each time. Off, each is written out the first time only: a
-                later chorus prints as a one-line cue, and a later turn is left off.
+                <strong>Repeat choruses and turns</strong>: write out every chorus and turn each time. Off, each is written out the first time only and
+                later times are left off the chart.
               </span>
             </label>
             <button className="secondary" disabled={!set.custom} onClick={set.onUseSong}>

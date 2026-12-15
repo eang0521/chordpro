@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { KeyName } from '../types';
+import type { ArrangementEntry, KeyName } from '../types';
 import { KEY_NAMES, keyLike } from './musicTheory';
 import { upgradeSongDocument, type SongDocument } from './songDocument';
 import { playedInSet, readArrangement, type EntryArrangement } from './setArrangement';
@@ -18,7 +18,12 @@ export interface SetEntry extends EntryArrangement {
 export const MAX_CAPO = 9;
 
 /** A song as a set plays it: in the set's key, with its capo if it has one, in the set's arrangement. */
-export type SetSongDocument = SongDocument & { capo?: number };
+export type SetSongDocument = SongDocument & {
+  capo?: number;
+  /** Every section as the set plays it, repeats included, for the lyrics: `arrangement` leaves
+   * repeated choruses and turns off the chart unless they're written out each time. */
+  lyricsArrangement?: ArrangementEntry[];
+};
 
 /** The song as the set entry plays it: its key, capo and arrangement. */
 export function asPlayedInSet(doc: SongDocument, entry: Omit<SetEntry, 'songId'>): SetSongDocument {
@@ -26,7 +31,8 @@ export function asPlayedInSet(doc: SongDocument, entry: Omit<SetEntry, 'songId'>
     arrangement: entry.arrangement,
     chorusOnce: entry.chorusOnce ?? !doc.printOptions.repeatAll,
   });
-  return { ...doc, key: keyLike(doc.key, entry.key), capo: entry.capo, blocks, arrangement };
+  const lyricsArrangement = playedInSet(doc.blocks, doc.arrangement, { arrangement: entry.arrangement }).arrangement;
+  return { ...doc, key: keyLike(doc.key, entry.key), capo: entry.capo, blocks, arrangement, lyricsArrangement };
 }
 
 /** A set's songs as they're shown and printed: with their capos for capo charts, or every song

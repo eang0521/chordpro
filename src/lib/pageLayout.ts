@@ -58,7 +58,7 @@ export interface PrintOptions {
    * every song longer than a page is open all at once (see bookSlots). */
   doubleSided: boolean;
   /** Every chorus and turn written out each time it comes up. Off (the default): only the first
-   * time, a later chorus as a one-line cue and a later turn left out (see withChorusOnce). */
+   * time, later times left off the chart (see withChorusOnce). */
   repeatAll: boolean;
 }
 

@@ -26,7 +26,7 @@ export function PrintOptionsControls({ value, onChange, showFit = true, showDoub
       {showRepeatsOnce &&
         check(
           'Repeat choruses and turns',
-          'Every chorus and turn written out each time. Off: only the first time, a later chorus as a one-line cue and a later turn left out',
+          'Every chorus and turn written out each time. Off: only the first time',
           'repeatAll',
         )}
       <select
