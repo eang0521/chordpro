@@ -118,6 +118,7 @@ function readPrintOptions(raw: unknown): PrintOptions {
     ...DEFAULT_PRINT_OPTIONS,
     collapseVerseChords: raw.collapseVerseChords === true,
     fitToPage: raw.fitToPage !== false,
+    repeatsOnce: raw.repeatsOnce === true,
   };
 }
 

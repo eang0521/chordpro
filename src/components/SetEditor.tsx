@@ -27,6 +27,12 @@ interface Props {
   onBack: () => void;
 }
 
+/** The entry with its choruses and turns once (or not): left unset when that's what the song has. */
+function withChorusOnce(entry: SetEntry, on: boolean, songHas: boolean): SetEntry {
+  const { chorusOnce: _old, ...rest } = entry;
+  return on === songHas ? rest : { ...rest, chorusOnce: on };
+}
+
 // With the version's name, since a set can hold more than one version of a song.
 const titleOf = (song: SongSummary) => `${song.title.trim() || 'Untitled'}${versionSuffix(song)}`;
 
@@ -243,9 +249,15 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
                   <span className="set-entry-number">{i + 1}</span>
                   <span className="set-entry-title">
                     {song ? titleOf(song) : songs ? <em className="set-entry-missing">Deleted song</em> : '…'}
-                    {(entry.arrangement || entry.chorusOnce) && (
+                    {(entry.arrangement || entry.chorusOnce !== undefined) && (
                       <button className="link-button set-entry-arrangement" onClick={() => setArranging(i)}>
-                        {[entry.arrangement && 'Own order', entry.chorusOnce && 'chorus once'].filter(Boolean).join(', ')}
+                        {[
+                          entry.arrangement && 'Own order',
+                          entry.chorusOnce === true && 'choruses and turns once',
+                          entry.chorusOnce === false && 'every chorus and turn written out',
+                        ]
+                          .filter(Boolean)
+                          .join(', ')}
                         {(() => {
                           const doc = docs.get(entry.songId);
                           const left = doc ? sectionsLeftOut(doc.blocks, doc.arrangement, entry.arrangement) : [];
@@ -319,12 +331,9 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
                 songTitle: doc.title,
                 songArrangement: doc.arrangement,
                 custom: !!entry.arrangement,
-                chorusOnce: !!entry.chorusOnce,
-                onChorusOnceChange: (on) =>
-                  setEntryAt(arranging, (x) => {
-                    const { chorusOnce: _old, ...rest } = x;
-                    return on ? { ...rest, chorusOnce: true } : rest;
-                  }),
+                chorusOnce: entry.chorusOnce ?? doc.printOptions.repeatsOnce,
+                // The same as the song's own chart: then the set just follows the song.
+                onChorusOnceChange: (on) => setEntryAt(arranging, (x) => withChorusOnce(x, on, doc.printOptions.repeatsOnce)),
                 onUseSong: () =>
                   setEntryAt(arranging, (x) => {
                     const { arrangement: _old, ...rest } = x;
@@ -343,6 +352,18 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
         onCapoChartsChange={setCapoCharts}
         printOptions={printOptions}
         onPrintOptionsChange={setPrintOptions}
+        repeatsOnce={
+          set.entries.length > 0
+            ? {
+                value: (() => {
+                  const values = set.entries.map((e) => e.chorusOnce ?? docs.get(e.songId)?.printOptions.repeatsOnce ?? false);
+                  return values.every(Boolean) ? true : values.some(Boolean) ? 'mixed' : false;
+                })(),
+                onChange: (on) =>
+                  setEntries((entries) => entries.map((e) => withChorusOnce(e, on, docs.get(e.songId)?.printOptions.repeatsOnce ?? false))),
+              }
+            : undefined
+        }
       />
 
       {set.entries.length > 0 && <SetViewSwitch view={view} onChange={setView} />}

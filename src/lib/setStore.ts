@@ -22,7 +22,10 @@ export type SetSongDocument = SongDocument & { capo?: number };
 
 /** The song as the set entry plays it: its key, capo and arrangement. */
 export function asPlayedInSet(doc: SongDocument, entry: Omit<SetEntry, 'songId'>): SetSongDocument {
-  const { blocks, arrangement } = playedInSet(doc.blocks, doc.arrangement, entry);
+  const { blocks, arrangement } = playedInSet(doc.blocks, doc.arrangement, {
+    arrangement: entry.arrangement,
+    chorusOnce: entry.chorusOnce ?? doc.printOptions.repeatsOnce,
+  });
   return { ...doc, key: keyLike(doc.key, entry.key), capo: entry.capo, blocks, arrangement };
 }
 
@@ -88,7 +91,7 @@ function readEntries(value: unknown): SetEntry[] {
 function readEntryExtras<T extends object>(base: T, raw: { capo?: unknown; arrangement?: unknown; chorusOnce?: unknown }): T & EntryArrangement & { capo?: number } {
   const capo = readCapo(raw.capo);
   const arrangement = readArrangement(raw.arrangement);
-  return { ...base, ...(capo ? { capo } : {}), ...(arrangement ? { arrangement } : {}), ...(raw.chorusOnce === true ? { chorusOnce: true } : {}) };
+  return { ...base, ...(capo ? { capo } : {}), ...(arrangement ? { arrangement } : {}), ...(typeof raw.chorusOnce === 'boolean' ? { chorusOnce: raw.chorusOnce } : {}) };
 }
 
 /** The `sets` table and `get_shared_set` function from supabase/migrations/0003_sets.sql. */

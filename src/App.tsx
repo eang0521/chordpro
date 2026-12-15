@@ -210,8 +210,13 @@ function App() {
   // sheet, however long it was looked at on a half sheet. Collapsing verse chords and fitting
   // to the page are remembered.
   const savedPrintOptions = useMemo<PrintOptions>(
-    () => ({ ...DEFAULT_PRINT_OPTIONS, collapseVerseChords: printOptions.collapseVerseChords, fitToPage: printOptions.fitToPage }),
-    [printOptions.collapseVerseChords, printOptions.fitToPage],
+    () => ({
+      ...DEFAULT_PRINT_OPTIONS,
+      collapseVerseChords: printOptions.collapseVerseChords,
+      fitToPage: printOptions.fitToPage,
+      repeatsOnce: printOptions.repeatsOnce,
+    }),
+    [printOptions.collapseVerseChords, printOptions.fitToPage, printOptions.repeatsOnce],
   );
   const [draftSaveFailed, setDraftSaveFailed] = useState(false);
   // What happened to the earlier chords when the sections were rebuilt from edited lyrics.

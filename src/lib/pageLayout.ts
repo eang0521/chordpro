@@ -57,6 +57,9 @@ export interface PrintOptions {
   /** A set on full sheets, printed on both sides to open like a book: blank pages are added so
    * every song longer than a page is open all at once (see bookSlots). */
   doubleSided: boolean;
+  /** Each chorus and turn written out only the first time it comes up: later times print as a
+   * one-line cue (see withChorusOnce). */
+  repeatsOnce: boolean;
 }
 
 export const DEFAULT_PRINT_OPTIONS: PrintOptions = {
@@ -65,6 +68,7 @@ export const DEFAULT_PRINT_OPTIONS: PrintOptions = {
   fitToPage: true,
   twoUp: true,
   doubleSided: false,
+  repeatsOnce: false,
 };
 
 /** True when the verse chords really are collapsed: only on a half sheet. */

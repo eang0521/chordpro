@@ -21,6 +21,9 @@ interface Props {
   /** The sheet every song prints on. Also what the charts below show. */
   printOptions: PrintOptions;
   onPrintOptionsChange: (printOptions: PrintOptions) => void;
+  /** For a set being edited: every song's choruses and turns written out once, or not. `mixed`
+   * when some songs are and some aren't. */
+  repeatsOnce?: { value: boolean | 'mixed'; onChange: (on: boolean) => void };
 }
 
 /**
@@ -28,7 +31,7 @@ interface Props {
  * printer) or Download PDF (the same PDF, as a file). The same on a set being edited and on one
  * opened from its share link.
  */
-export function SetPrintPanel({ name, loadSongs, empty, capoCharts, onCapoChartsChange, printOptions, onPrintOptionsChange }: Props) {
+export function SetPrintPanel({ name, loadSongs, empty, capoCharts, onCapoChartsChange, printOptions, onPrintOptionsChange, repeatsOnce }: Props) {
   const output = usePdfOutput(async () => makeSetPdf(name, inChartMode(await loadSongs(), capoCharts), printOptions));
 
   return (
@@ -38,7 +41,18 @@ export function SetPrintPanel({ name, loadSongs, empty, capoCharts, onCapoCharts
         <CapoChartsSwitch capoCharts={capoCharts} onChange={onCapoChartsChange} />
         <PdfButtons output={output} disabled={empty} />
         <MenuPanel text="Layout" label="Paper and printing">
-          <PrintOptionsControls value={printOptions} onChange={onPrintOptionsChange} showFit={false} showDoubleSided />
+          {repeatsOnce && (
+            <label className="chart-line-spacing chart-check" title="Every song: each chorus and turn written out the first time only, later times as a one-line cue">
+              <input
+                type="checkbox"
+                checked={repeatsOnce.value === true}
+                ref={(el) => void (el && (el.indeterminate = repeatsOnce.value === 'mixed'))}
+                onChange={(e) => repeatsOnce.onChange(e.target.checked)}
+              />
+              <span>Choruses and turns once</span>
+            </label>
+          )}
+          <PrintOptionsControls value={printOptions} onChange={onPrintOptionsChange} showFit={false} showDoubleSided showRepeatsOnce={false} />
         </MenuPanel>
       </div>
       {output.error && <p className="hint library-error">{output.error}</p>}

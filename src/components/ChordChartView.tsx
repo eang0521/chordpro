@@ -34,6 +34,7 @@ import { paginateByHeight } from '../lib/pagination';
 import { KeyControl } from './KeyControl';
 import { CapoSelect } from './CapoControls';
 import { PrintOptionsControls } from './PrintOptionsControls';
+import { withChorusOnce } from '../lib/setArrangement';
 import { transposeKey } from '../lib/musicTheory';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { usePdfOutput } from '../hooks/usePdfOutput';
@@ -207,8 +208,8 @@ export function ChordChartView({
   songKey,
   onSongKeyChange,
   allowMinorSwitch,
-  blocks,
-  arrangement,
+  blocks: songBlocks,
+  arrangement: songArrangement,
   fontId,
   onFontIdChange,
   lineSpacing,
@@ -231,6 +232,12 @@ export function ChordChartView({
   const pageMode = view ? view === 'page' : ownPageMode;
   const setPageMode = (page: boolean) => (onViewChange ? onViewChange(page ? 'page' : 'compact') : setOwnPageMode(page));
   useEscapeKey(inline ? null : (onClose ?? null));
+  // With "Choruses and turns once", later ones are cues on the chart and in its downloads; the
+  // ChordPro text is still the whole song.
+  const { blocks, arrangement } = useMemo(
+    () => (printOptions.repeatsOnce ? withChorusOnce(songBlocks, songArrangement) : { blocks: songBlocks, arrangement: songArrangement }),
+    [printOptions.repeatsOnce, songBlocks, songArrangement],
+  );
   const shapeKey = capoShapeKey(songKey, capo);
   const collapse = collapsesVerseChords(printOptions);
   const collapsed = useMemo(() => chartSections(blocks, arrangement, shapeKey, collapse), [blocks, arrangement, shapeKey, collapse]);
@@ -385,7 +392,7 @@ export function ChordChartView({
   }
 
   function downloadChordPro() {
-    const text = songToChordPro({ title, key: songKey, syllables: deriveFlatSyllables(blocks, arrangement), credits });
+    const text = songToChordPro({ title, key: songKey, syllables: deriveFlatSyllables(songBlocks, songArrangement), credits });
     downloadBlob(new Blob([text], { type: 'text/plain' }), chartFilename(title, playedKeys, 'cho'));
   }
 
