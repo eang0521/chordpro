@@ -206,6 +206,9 @@ function App() {
   const [showCopyChords, setShowCopyChords] = useState(false);
   useEscapeKey(showCredits ? () => setShowCredits(false) : null);
   const [printOptions, setPrintOptions] = useState(initialDraft.printOptions);
+  // For a guitarist on the song page: the chart in the chord shapes played with a capo. Just for
+  // looking (and printing) here: it isn't saved with the song, and a set has its own.
+  const [pageCapo, setPageCapo] = useState(0);
   // The paper size is only for the moment: a song is always saved (and so reopens) on a full
   // sheet, however long it was looked at on a half sheet. Collapsing verse chords and fitting
   // to the page are remembered.
@@ -282,6 +285,7 @@ function App() {
   function loadDocument(next: SongDocument) {
     setSong(next);
     setPrintOptions(next.printOptions);
+    setPageCapo(0);
     setShowArrangement(false);
     setShowCredits(false);
     setShowChart(false);
@@ -688,6 +692,8 @@ function App() {
             onLineSpacingChange={(value) => update({ lineSpacing: value })}
             printOptions={printOptions}
             onPrintOptionsChange={setPrintOptions}
+            capo={pageCapo}
+            onCapoChange={setPageCapo}
             back={
               <button className="secondary" onClick={() => void go({ kind: 'library' })}>
                 &larr; My songs
