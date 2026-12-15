@@ -1,66 +1,28 @@
-import { useMemo, useState } from 'react';
-import type { ArrangementEntry, Song } from '../types';
+import { useState } from 'react';
+import type { Song } from '../types';
 import { songToChordPro } from '../lib/chordpro';
-import type { BlockMap } from '../lib/arrangement';
-import { generateWordDoc } from '../lib/wordDoc';
-import { generatePdf } from '../lib/pdfDoc';
 import { chartFilename, downloadBlob } from '../lib/download';
-import { chartSections, differingVersesText, songKeysOf } from '../lib/chordChart';
-import { CHORD_FONT_OPTIONS } from '../lib/chordFonts';
-import type { PrintOptions } from '../lib/pageLayout';
-import { MAX_LINE_SPACING, MIN_LINE_SPACING, clampLineSpacing, collapsesVerseChords } from '../lib/pageLayout';
-import { PrintOptionsControls } from './PrintOptionsControls';
 import { creditLines } from '../lib/credits';
-import { usePdfOutput } from '../hooks/usePdfOutput';
-import { PdfButtons } from './PdfButtons';
 
 interface Props {
   song: Song;
-  blocks: BlockMap;
-  arrangement: ArrangementEntry[];
-  fontId: string;
-  onFontIdChange: (id: string) => void;
-  lineSpacing: number;
-  onLineSpacingChange: (value: number) => void;
-  printOptions: PrintOptions;
-  onPrintOptionsChange: (value: PrintOptions) => void;
+  /** The keys the song is played in, for the file name. */
+  keys: string[];
   // Not needed (and never called) in read-only mode.
   onApplyChordPro?: (text: string) => void;
-  onBack?: () => void;
-  onStartOver?: () => void;
-  /** For a public song: view, copy and download only — no editing, no other steps. */
+  /** For a public song or a song's page: read, copy and download only, no editing. */
   readOnly?: boolean;
 }
 
-export function ExportView({
-  song,
-  blocks,
-  arrangement,
-  fontId,
-  onFontIdChange,
-  lineSpacing,
-  onLineSpacingChange,
-  printOptions,
-  onPrintOptionsChange,
-  onApplyChordPro,
-  onBack,
-  onStartOver,
-  readOnly = false,
-}: Props) {
+/**
+ * The song as ChordPro text, for other apps: copy it or download the .cho. While editing, the
+ * text can be changed and applied back to the chart (and so to the lyrics and syllables too).
+ * Printing and the other downloads are on the chart's own toolbar.
+ */
+export function ExportView({ song, keys, onApplyChordPro, readOnly = false }: Props) {
   const [copied, setCopied] = useState(false);
-  const [generatingDocx, setGeneratingDocx] = useState(false);
   const [applied, setApplied] = useState(false);
   const [text, setText] = useState(() => songToChordPro(song));
-  const collapse = collapsesVerseChords(printOptions);
-  const collapseWarning = useMemo(
-    () => (collapse ? differingVersesText(chartSections(blocks, arrangement, song.key, true)) : null),
-    [collapse, blocks, arrangement, song.key],
-  );
-  const filename = (extension: string) => chartFilename(song.title, songKeysOf(blocks, arrangement, song.key), extension);
-
-  function resetText() {
-    setText(songToChordPro(song));
-  }
 
   function applyEdits() {
     onApplyChordPro?.(text);
@@ -79,28 +41,12 @@ export function ExportView({
   }
 
   function download() {
-    const blob = new Blob([text], { type: 'text/plain' });
-    downloadBlob(blob, filename('cho'));
+    downloadBlob(new Blob([text], { type: 'text/plain' }), chartFilename(song.title, keys, 'cho'));
   }
-
-  async function downloadDocx() {
-    setGeneratingDocx(true);
-    try {
-      const blob = await generateWordDoc(song.title, song.key, blocks, arrangement, fontId, lineSpacing, song.credits, 0, printOptions.fitToPage);
-      downloadBlob(blob, filename('docx'));
-    } finally {
-      setGeneratingDocx(false);
-    }
-  }
-
-  const pdf = usePdfOutput(async () => ({
-    blob: await generatePdf(song.title, song.key, blocks, arrangement, fontId, lineSpacing, song.credits, 0, printOptions),
-    filename: filename('pdf'),
-  }));
 
   return (
-    <div className="panel">
-      {readOnly ? (
+    <div className={readOnly ? 'panel' : 'chordpro-editor'}>
+      {readOnly && (
         <>
           <h2>{song.title || 'Untitled'}</h2>
           {creditLines(song.credits).map((line) => (
@@ -109,99 +55,30 @@ export function ExportView({
             </p>
           ))}
         </>
-      ) : (
-        <>
-          <h2>4. Export</h2>
-          <p className="hint">Print the chord chart, download it to share, or get the ChordPro file for other apps.</p>
-        </>
       )}
-      <div className="actions export-downloads">
-        <PdfButtons output={pdf} />
-        <button
-          className="secondary"
-          disabled={generatingDocx}
-          onClick={downloadDocx}
-          title={printOptions.paper === 'half' ? 'The Word file is always a full sheet, with every chord' : undefined}
-        >
-          {generatingDocx ? 'Generating…' : 'Download .docx'}
-        </button>
-        <button className="secondary" onClick={download}>
-          Download .cho
-        </button>
-        <select
-          className="chart-font-select"
-          aria-label="Chart font"
-          value={fontId}
-          onChange={(e) => onFontIdChange(e.target.value)}
-        >
-          {CHORD_FONT_OPTIONS.map((opt) => (
-            <option key={opt.id} value={opt.id}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-        <PrintOptionsControls value={printOptions} onChange={onPrintOptionsChange} />
-        {/* The song's own spacing, when it isn't fitted to the page. */}
-        {!printOptions.fitToPage && (
-          <label className="chart-line-spacing">
-            <span>Line spacing</span>
-            <input
-              type="number"
-              min={MIN_LINE_SPACING}
-              max={MAX_LINE_SPACING}
-              step={0.05}
-              value={lineSpacing}
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                if (!Number.isNaN(v)) onLineSpacingChange(clampLineSpacing(v));
-              }}
-            />
-          </label>
-        )}
-      </div>
-      {pdf.error && <p className="hint library-error">{pdf.error}</p>}
-      {collapseWarning && <p className="hint chart-collapse-warning" role="alert">{collapseWarning}</p>}
-
-      <h3 className="export-subheading">ChordPro text</h3>
-      {!readOnly && (
-        <p className="hint">
-          Edit it here to tweak anything, then Apply to chart so the chart and the PDF and Word downloads match.
-        </p>
-      )}
+      {!readOnly && <p className="hint">Change anything here, then Apply to chart: the chart, the lyrics and the syllables all follow.</p>}
       <textarea
         className="chordpro-output"
+        aria-label="ChordPro text"
         value={text}
         readOnly={readOnly}
         onChange={(e) => setText(e.target.value)}
         spellCheck={false}
       />
       <div className="actions export-text-actions">
+        {!readOnly && <button onClick={applyEdits}>{applied ? 'Applied!' : 'Apply to chart'}</button>}
         <button className="secondary" onClick={copy}>
-          {copied ? 'Copied!' : 'Copy to clipboard'}
+          {copied ? 'Copied!' : 'Copy'}
+        </button>
+        <button className="secondary" onClick={download}>
+          Download .cho
         </button>
         {!readOnly && (
-          <>
-            <button className="secondary" onClick={applyEdits}>
-              {applied ? 'Applied!' : 'Apply to chart'}
-            </button>
-            <button className="secondary" onClick={resetText}>
-              Reset edits
-            </button>
-          </>
+          <button className="secondary" onClick={() => setText(songToChordPro(song))}>
+            Reset edits
+          </button>
         )}
       </div>
-
-      {!readOnly && (
-        <div className="actions export-footer">
-          <button className="secondary" onClick={onBack}>
-            &larr; Back
-          </button>
-          <span className="toolbar-spacer" />
-          <button className="secondary" onClick={onStartOver}>
-            Start a new song
-          </button>
-        </div>
-      )}
     </div>
   );
 }

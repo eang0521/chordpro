@@ -19,6 +19,7 @@ import { SetPasswordDialog } from './components/SetPasswordDialog';
 import { CreditsFields } from './components/CreditsFields';
 import { parseChordProText } from './lib/chordproParser';
 import { lyricStepsFromBlocks } from './lib/chordproLyrics';
+import { songKeysOf } from './lib/chordChart';
 import { withLyricsFromChart } from './lib/lyricsSync';
 import { SONG_SCHEMA_VERSION, emptySongDocument, isBlankSong, newSongId, respellSong, type SongDocument } from './lib/songDocument';
 import { isMinorKey } from './lib/musicTheory';
@@ -39,6 +40,7 @@ import { PublicSongPage } from './components/PublicSongPage';
 import { PublishDialog } from './components/PublishDialog';
 import { SideMenu, SideMenuToggle } from './components/SideMenu';
 import { SongSheet } from './components/SongSheet';
+import { RowMenu } from './components/RowMenu';
 import { SetList } from './components/SetList';
 import { SetEditor } from './components/SetEditor';
 import { SharedSetPage } from './components/SharedSetPage';
@@ -439,6 +441,10 @@ function App() {
   }
 
   const flatSyllables = useMemo(() => deriveFlatSyllables(blocks, arrangement), [blocks, arrangement]);
+  // What the editor's toolbar offers on each step (see the toolbar).
+  const hasChart = arrangement.length > 0;
+  const onChartSteps = step === 'chords' || step === 'export';
+  const canCopyChords = new Set(blockIdsOf(arrangement)).size >= 2;
 
   // Re-derives title/key/blocks/arrangement from hand-edited ChordPro text, so the visual chart
   // and Word doc export (both driven by blocks/arrangement, not the raw text) stay in sync with
@@ -703,6 +709,7 @@ function App() {
                     ? { onPublish: () => setShowPublish(true), onUnpublish: unpublishVersion }
                     : {}),
                 }}
+                moreItems={publicCopy ? [{ label: 'Open public page', onSelect: () => void go({ kind: 'public', songId: publicCopy.id }) }] : []}
               />
             }
             actions={
@@ -716,9 +723,9 @@ function App() {
                   </span>
                 )}
                 {publicCopy && (
-                  <button className="link-button publish-view" onClick={() => void go({ kind: 'public', songId: publicCopy.id })}>
-                    View public page
-                  </button>
+                  <span className="library-public" title="This version is public: everyone sees your changes as they save.">
+                    Public
+                  </span>
                 )}
                 {setStore && (
                   <button className="secondary" onClick={() => setShowAddToSet(true)}>
@@ -797,37 +804,29 @@ function App() {
                     &larr; Song page
                   </button>
                 )}
-                {arrangement.length > 0 && (
+                {/* The tools for this step; the rest wait in the ⋯ menu at the end. */}
+                {hasChart && onChartSteps && (
                   <button className="secondary" onClick={() => setShowArrangement(true)}>
                     Arrange sections
                   </button>
                 )}
-                {arrangement.length > 0 && (
-                  <button className="secondary" onClick={() => setShowChart(true)}>
-                    View chart
-                  </button>
-                )}
-                {new Set(blockIdsOf(arrangement)).size >= 2 && (
+                {step === 'chords' && canCopyChords && (
                   <button className="secondary" onClick={() => setShowCopyChords(true)}>
                     Copy chords
                   </button>
                 )}
-                {step !== 'input' && (
-                  <button className="secondary" onClick={() => setShowCredits(true)}>
-                    Credits
+                {step === 'chords' && hasChart && (
+                  <button className="secondary" onClick={() => setShowChart(true)}>
+                    View chart
                   </button>
                 )}
-                {step !== 'input' && <KeyControl songKey={key} onChange={(k) => changeKey(k)} allowMinorSwitch />}
+                {/* Export has the key on the chart's own toolbar. */}
+                {step === 'chords' && <KeyControl songKey={key} onChange={(k) => changeKey(k)} allowMinorSwitch />}
+                <span className="toolbar-spacer" />
                 {editingLibrarySong && publicCopy && (
                   <span className="library-public" title="This version is public, so your changes show there as they save.">
-                    Public &middot; changes go live
+                    Public
                   </span>
-                )}
-                {/* A finished draft can be published straight from here. */}
-                {editingLibrarySong && step === 'export' && isPublisher && publicStore && publicCopy === null && (
-                  <button className="secondary" onClick={() => setShowPublish(true)}>
-                    Publish
-                  </button>
                 )}
                 {editingLibrarySong && (
                   <span className={`save-status save-status-${autosave.status}`} role="status">
@@ -842,6 +841,22 @@ function App() {
                       </>
                     )}
                   </span>
+                )}
+                {(
+                  <RowMenu
+                    label="More song tools"
+                    items={[
+                      { label: 'Credits…', onSelect: () => setShowCredits(true) },
+                      hasChart && !onChartSteps && { label: 'Arrange sections…', onSelect: () => setShowArrangement(true) },
+                      hasChart && step !== 'chords' && { label: 'View chart', onSelect: () => setShowChart(true) },
+                      // A finished draft can be published straight from here.
+                      editingLibrarySong &&
+                        step === 'export' &&
+                        isPublisher &&
+                        !!publicStore &&
+                        publicCopy === null && { label: 'Publish…', onSelect: () => setShowPublish(true) },
+                    ]}
+                  />
                 )}
               </div>
             )}
@@ -974,23 +989,47 @@ function App() {
             )}
 
             {step === 'export' && (
-              <ExportView
-                // The ChordPro text is generated once and then freely editable, so remount on a key
-                // change to regenerate it with the transposed chords instead of leaving it stale.
-                key={key}
-                song={{ title, key, syllables: flatSyllables, credits }}
-                blocks={blocks}
-                arrangement={arrangement}
-                fontId={chartFontId}
-                onFontIdChange={(id) => update({ chartFontId: id })}
-                lineSpacing={chartLineSpacing}
-                onLineSpacingChange={(value) => update({ lineSpacing: value })}
-                printOptions={printOptions}
-                onPrintOptionsChange={setPrintOptions}
-                onApplyChordPro={applyChordProEdits}
-                onBack={() => update({ step: 'chords' })}
-                onStartOver={startOver}
-              />
+              // The finished chart, with the same toolbar as everywhere else; the ChordPro text is
+              // there for anyone who wants it, folded away.
+              <div className="panel export-step">
+                <h2>4. Print &amp; share</h2>
+                <ChordChartView
+                  inline
+                  title={title}
+                  songKey={key}
+                  onSongKeyChange={(k) => changeKey(k)}
+                  allowMinorSwitch
+                  blocks={blocks}
+                  arrangement={arrangement}
+                  fontId={chartFontId}
+                  onFontIdChange={(id) => update({ chartFontId: id })}
+                  lineSpacing={chartLineSpacing}
+                  onLineSpacingChange={(value) => update({ lineSpacing: value })}
+                  printOptions={printOptions}
+                  onPrintOptionsChange={setPrintOptions}
+                  credits={credits}
+                />
+                <details className="chordpro-details">
+                  <summary>Edit ChordPro text</summary>
+                  <ExportView
+                    // Generated once and then freely editable, so remount on a key change to
+                    // regenerate it with the transposed chords instead of leaving it stale.
+                    key={key}
+                    song={{ title, key, syllables: flatSyllables, credits }}
+                    keys={songKeysOf(blocks, arrangement, key)}
+                    onApplyChordPro={applyChordProEdits}
+                  />
+                </details>
+                <div className="actions export-footer">
+                  <button className="secondary" onClick={() => update({ step: 'chords' })}>
+                    &larr; Back
+                  </button>
+                  <span className="toolbar-spacer" />
+                  <button className="secondary" onClick={startOver}>
+                    Start a new song
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         )}

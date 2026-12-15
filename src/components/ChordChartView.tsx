@@ -36,12 +36,12 @@ import { CapoSelect } from './CapoControls';
 import { PrintOptionsControls } from './PrintOptionsControls';
 import { transposeKey } from '../lib/musicTheory';
 import { useEscapeKey } from '../hooks/useEscapeKey';
-import { useMediaQuery } from '../hooks/useMediaQuery';
 import { usePdfOutput } from '../hooks/usePdfOutput';
-import { PdfButtons } from './PdfButtons';
+import { MenuPanel, RowMenu } from './RowMenu';
+import { songToChordPro } from '../lib/chordpro';
+import { deriveFlatSyllables } from '../lib/arrangement';
 
 // Matches the phone layout in App.css.
-const NARROW_QUERY = '(max-width: 560px)';
 
 interface Props {
   title: string;
@@ -71,6 +71,11 @@ interface Props {
   capo?: number;
   /** Offers a capo picker beside the key, for a capo chart. */
   onCapoChange?: (capo: number) => void;
+  /** Page or compact view, when the screen around the chart keeps track of it. */
+  view?: 'page' | 'compact';
+  onViewChange?: (view: 'page' | 'compact') => void;
+  /** A third view beside Page and Compact (the song's ChordPro text, on its page). */
+  otherView?: { label: string; onSelect: () => void };
 }
 
 /** Sets the --line-spacing CSS custom property (not a typed React.CSSProperties key). */
@@ -216,14 +221,16 @@ export function ChordChartView({
   pagesOnly = false,
   capo = 0,
   onCapoChange,
+  view,
+  onViewChange,
+  otherView,
 }: Props) {
   const inline = inlineProp || pagesOnly;
   const [generating, setGenerating] = useState(false);
-  const [pageMode, setPageMode] = useState(inline);
+  const [ownPageMode, setOwnPageMode] = useState(inline);
+  const pageMode = view ? view === 'page' : ownPageMode;
+  const setPageMode = (page: boolean) => (onViewChange ? onViewChange(page ? 'page' : 'compact') : setOwnPageMode(page));
   useEscapeKey(inline ? null : (onClose ?? null));
-  // On a phone the page-setup controls fold under Options, so the chart isn't pushed off the screen.
-  const narrow = useMediaQuery(NARROW_QUERY);
-  const [showOptions, setShowOptions] = useState(false);
   const shapeKey = capoShapeKey(songKey, capo);
   const collapse = collapsesVerseChords(printOptions);
   const collapsed = useMemo(() => chartSections(blocks, arrangement, shapeKey, collapse), [blocks, arrangement, shapeKey, collapse]);
@@ -327,7 +334,8 @@ export function ChordChartView({
   useLayoutEffect(() => {
     const el = pagesRef.current;
     if (!el) return;
-    const fit = () => setPageScale(Math.min(1, el.clientWidth / pageWidthPx));
+    // A pixel spare: a scaled page a fraction of a pixel too wide would bring up a scrollbar.
+    const fit = () => setPageScale(Math.min(1, (el.clientWidth - 1) / pageWidthPx));
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(el);
@@ -376,6 +384,11 @@ export function ChordChartView({
     }
   }
 
+  function downloadChordPro() {
+    const text = songToChordPro({ title, key: songKey, syllables: deriveFlatSyllables(blocks, arrangement), credits });
+    downloadBlob(new Blob([text], { type: 'text/plain' }), chartFilename(title, playedKeys, 'cho'));
+  }
+
   const pdf = usePdfOutput(async () => ({
     blob: await generatePdf(title, songKey, blocks, arrangement, fontId, lineSpacing, credits, capo, printOptions),
     filename: chartFilename(title, playedKeys, 'pdf'),
@@ -391,6 +404,7 @@ export function ChordChartView({
           <h2>
             {title || 'Untitled'} <span className="chart-key">({songKey}{capo ? `, capo ${capo}` : ''})</span>
           </h2>
+          {/* One row: the key, how it's shown, and printing; downloads and page setup drop down. */}
           <div className="chart-panel-actions">
             <KeyControl songKey={songKey} onChange={onSongKeyChange} allowMinorSwitch={allowMinorSwitch} />
             {onCapoChange && <CapoSelect capo={capo} keys={playedKeys} onChange={onCapoChange} />}
@@ -401,28 +415,39 @@ export function ChordChartView({
               <button className={`secondary ${pageMode ? '' : 'chart-toggle-active'}`} aria-pressed={!pageMode} onClick={() => setPageMode(false)}>
                 Compact
               </button>
+              {otherView && (
+                <button className="secondary" aria-pressed={false} onClick={otherView.onSelect}>
+                  {otherView.label}
+                </button>
+              )}
             </span>
-            <PdfButtons output={pdf} />
-            {narrow && (
-              <button className="secondary" aria-expanded={showOptions} onClick={() => setShowOptions((v) => !v)}>
-                Options {showOptions ? '▴' : '▾'}
-              </button>
-            )}
-            {!inline && (
-              <button className="secondary chart-done" onClick={onClose}>
-                Done
-              </button>
-            )}
-          </div>
-          {(!narrow || showOptions) && (
-            <div className="chart-panel-actions chart-panel-options">
-              <select className="chart-font-select" aria-label="Chart font" value={fontId} onChange={(e) => onFontIdChange(e.target.value)}>
-                {CHORD_FONT_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+            <button disabled={pdf.busy !== null} onClick={pdf.print}>
+              {pdf.busy === 'print' ? 'Getting it ready…' : 'Print'}
+            </button>
+            <RowMenu
+              text={pdf.busy === 'download' ? 'Making PDF…' : generating ? 'Making Word file…' : 'Download'}
+              label="Download the chart"
+              disabled={pdf.busy !== null || generating}
+              items={[
+                { label: 'PDF', onSelect: () => void pdf.download() },
+                {
+                  label: printOptions.paper === 'half' ? 'Word (.docx, full sheet)' : 'Word (.docx)',
+                  onSelect: () => void downloadDocx(),
+                },
+                { label: 'ChordPro (.cho)', onSelect: downloadChordPro },
+              ]}
+            />
+            <MenuPanel text="Layout" label="Font, paper and line spacing">
+              <label className="menu-panel-field">
+                <span>Font</span>
+                <select className="chart-font-select" value={fontId} onChange={(e) => onFontIdChange(e.target.value)}>
+                  {CHORD_FONT_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <PrintOptionsControls value={printOptions} onChange={onPrintOptionsChange} />
               {/* The song's own spacing, when it isn't fitted to the page. */}
               {!printOptions.fitToPage && (
@@ -441,21 +466,20 @@ export function ChordChartView({
                   />
                 </label>
               )}
-              <button
-                className="secondary"
-                disabled={generating}
-                onClick={downloadDocx}
-                title={printOptions.paper === 'half' ? 'The Word file is always a full sheet, with every chord' : undefined}
-              >
-                {generating ? 'Generating…' : 'Download .docx'}
+              {fitMessage && <p className="hint chart-fit-message">{fitMessage}</p>}
+            </MenuPanel>
+            {!inline && (
+              <button className="secondary chart-done" onClick={onClose}>
+                Done
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
 
       {pdf.error && !pagesOnly && <p className="hint library-error">{pdf.error}</p>}
-      {fitMessage && !pagesOnly && <p className="hint chart-fit-message">{fitMessage}</p>}
+      {/* Fitting that failed is worth seeing without opening Layout. */}
+      {fit && !fit.pages && !pagesOnly && <p className="hint chart-fit-message warning">{fitMessage}</p>}
       {collapseWarning && (
         <p className="hint chart-collapse-warning" role="alert">
           {/* A set shows several songs' charts, so it says which song. */}

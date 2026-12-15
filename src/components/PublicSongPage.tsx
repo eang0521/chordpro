@@ -7,6 +7,7 @@ import { NewerSongVersionError, type SongStore } from '../lib/songStore';
 import { rememberVersion, type VersionRef } from '../lib/lastVersion';
 import { SongSheet } from './SongSheet';
 import { VersionPicker } from './VersionPicker';
+import { RowMenu } from './RowMenu';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface Props {
@@ -141,9 +142,7 @@ export function PublicSongPage({ store, id, userId, onBack, onCopyToLibrary, onE
               )}
               {isMine && song.sourceSongId && <button onClick={() => onEdit(song.sourceSongId!)}>Edit</button>}
               {isMine && (
-                <button className="secondary danger" onClick={() => setConfirmRemove(true)}>
-                  Remove from public songs
-                </button>
+                <RowMenu label="More actions" items={[{ label: 'Remove from public songs…', danger: true, onSelect: () => setConfirmRemove(true) }]} />
               )}
             </>
           }

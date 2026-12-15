@@ -461,13 +461,6 @@ button.secondary:hover:not(:disabled) {
   margin: 0;
 }
 
-.arrangement-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 16px;
-}
-
 .arrangement-card {
   display: flex;
   align-items: center;
@@ -488,35 +481,6 @@ button.secondary:hover:not(:disabled) {
   font-size: 1rem;
   line-height: 1;
   user-select: none;
-}
-
-.arrangement-card-move {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.arrangement-card-step {
-  width: 24px;
-  height: 22px;
-  padding: 0;
-  font-size: 0.7rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 4px;
-}
-
-.arrangement-card-body {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.arrangement-card-fields {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 
 .section-select {
@@ -542,16 +506,6 @@ button.secondary:hover:not(:disabled) {
   font-size: 0.9rem;
 }
 
-.arrangement-linked-badge {
-  font-size: 0.7rem;
-  color: var(--accent);
-  border: 1px solid var(--accent-dim);
-  background: var(--accent-dim);
-  border-radius: 999px;
-  padding: 2px 8px;
-  white-space: nowrap;
-}
-
 .arrangement-card-preview {
   margin-top: 6px;
   color: var(--text-dim);
@@ -559,18 +513,6 @@ button.secondary:hover:not(:disabled) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.arrangement-card-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.arrangement-card-actions button {
-  white-space: nowrap;
-  font-size: 0.8rem;
-  padding: 6px 10px;
 }
 
 /* Chord chart preview */
@@ -868,16 +810,24 @@ button.secondary.chart-toggle-active:hover:not(:disabled) {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
-
-/* Export: the downloads first, then the ChordPro text and its tools, then the way out. */
-.export-downloads {
-  align-items: center;
-  margin: 0 0 8px;
+/* Export: the chart with its toolbar, the ChordPro text folded away under it, then the way out. */
+.chordpro-details {
+  margin-top: 20px;
 }
 
-.export-subheading {
-  margin: 24px 0 4px;
-  font-size: 1rem;
+.chordpro-details > summary {
+  cursor: pointer;
+  color: var(--text-dim);
+  font-size: 0.95rem;
+}
+
+.chordpro-details[open] > summary {
+  margin-bottom: 10px;
+}
+
+/* The song page's ChordPro view: the key and view switch, as on the chart. */
+.chordpro-view-actions {
+  margin-bottom: 12px;
 }
 
 .export-text-actions {
@@ -1165,10 +1115,6 @@ button.copy-target-tab.active:hover:not(:disabled) {
   line-height: calc(1.5455 * var(--line-spacing, 1));
 }
 
-.arrangement-add {
-  margin-top: 8px;
-}
-
 .section-heading.section-instrumental {
   color: var(--section-instrumental);
 }
@@ -1212,28 +1158,6 @@ button.copy-target-tab.active:hover:not(:disabled) {
   letter-spacing: 0.05em;
   color: var(--accent);
   line-height: 1.5;
-}
-
-.arrangement-card.arrangement-key-change {
-  border-style: dashed;
-  border-color: var(--accent);
-}
-
-.arrangement-key-change-title {
-  font-size: 0.8rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--accent);
-}
-
-.arrangement-key-change select {
-  background: var(--field-bg);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--text);
-  padding: 4px 6px;
-  font-size: 0.85rem;
 }
 
 /* Accounts and the song library */
@@ -1343,6 +1267,43 @@ button.row-menu-item {
 button.row-menu-item:hover:not(:disabled) {
   background: var(--hover-bg);
   border: none;
+}
+
+/* A named menu ("Download ▾", "Layout ▾") opens from its left edge when asked. */
+.row-menu-list.row-menu-list-left {
+  right: auto;
+  left: 0;
+}
+
+button.menu-button {
+  white-space: nowrap;
+}
+
+/* Layout ▾: a short column of settings rather than a list of actions. */
+.menu-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 12px;
+  min-width: 230px;
+}
+
+.menu-panel .chart-font-select,
+.menu-panel select {
+  width: 100%;
+}
+
+.menu-panel-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+.menu-panel .chart-fit-message {
+  margin: 0;
 }
 
 button.row-menu-item.danger {
@@ -1649,11 +1610,6 @@ a.library-open:hover {
   margin: -8px 0 12px;
 }
 
-button.link-button.publish-view {
-  align-self: center;
-  font-size: 0.85rem;
-}
-
 .library-public {
   color: var(--accent);
 }
@@ -1767,47 +1723,6 @@ button.link-button.publish-view {
 
 /* Sets */
 .set-editor .field input,
-.set-share input {
-  width: 100%;
-}
-
-.set-share {
-  margin-bottom: 16px;
-  padding: 10px 12px;
-  border-left: 3px solid var(--accent);
-  background: var(--accent-dim);
-}
-
-.set-share-label {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 0.85rem;
-  color: var(--text-dim);
-}
-
-.set-share-row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.set-share-row input {
-  flex: 1 1 240px;
-  min-width: 0;
-  background: var(--field-bg);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--text);
-  padding: 6px 10px;
-  font: inherit;
-  font-size: 0.85rem;
-}
-
-.set-share-row button {
-  padding: 6px 12px;
-  font-size: 0.85rem;
-}
-
 .set-entries {
   list-style: none;
   margin: 0 0 16px;
@@ -1872,16 +1787,6 @@ button.link-button.publish-view {
   font: inherit;
 }
 
-.set-entry-actions {
-  display: flex;
-  gap: 4px;
-}
-
-.set-entry-actions button {
-  padding: 3px 8px;
-  font-size: 0.8rem;
-}
-
 .set-add {
   margin-bottom: 0;
 }
@@ -1902,10 +1807,6 @@ button.link-button.publish-view {
   .set-entry-title {
     flex: 1 1 calc(100% - 3em);
     white-space: normal;
-  }
-
-  .set-entry-actions {
-    margin-left: auto;
   }
 
   .set-shared-list .library-title {
@@ -2054,8 +1955,7 @@ button.link-button.publish-view {
   margin-top: 16px;
 }
 
-.set-print-options,
-.set-print-actions {
+.set-print-options {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2164,4 +2064,197 @@ button.link-button.publish-view {
   max-height: 45vh;
   overflow-y: auto;
   margin-bottom: 16px;
+}
+
+/* Arrangement: the sections as chips in the order they're played, a tray to add from, and the
+   chosen chip's tools. Chips are dragged with a mouse or a finger (see ArrangementEditor). */
+.arr-panel {
+  max-width: 760px;
+}
+
+.arr-seq,
+.arr-tray-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.arr-seq {
+  min-height: 52px;
+  margin-top: 14px;
+  padding: 10px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  background: var(--field-bg);
+}
+
+.arr-chip-item {
+  display: flex;
+}
+
+button.arr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--text-dim);
+  border-radius: 6px;
+  background: var(--panel-bg);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: grab;
+  /* A finger drags the chip rather than scrolling the page. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+button.arr-chip.arr-chip-verse {
+  border-left-color: var(--text);
+}
+
+button.arr-chip.arr-chip-chorus {
+  border-left-color: var(--accent);
+}
+
+button.arr-chip.arr-chip-bridge {
+  border-left-color: var(--section-bridge);
+}
+
+button.arr-chip.arr-chip-instrumental {
+  border-left-color: var(--section-instrumental);
+}
+
+button.arr-chip.arr-chip-key {
+  border-left-color: var(--accent);
+  border-style: dashed;
+  border-left-style: solid;
+  font-weight: 500;
+}
+
+button.arr-chip.selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+button.arr-chip.dragging {
+  opacity: 0.35;
+}
+
+button.arr-chip-add {
+  font-weight: 500;
+  color: var(--text-dim);
+  background: transparent;
+}
+
+.arr-chip-badge {
+  font-size: 0.75rem;
+  color: var(--accent);
+}
+
+.arr-drop-marker {
+  width: 4px;
+  align-self: stretch;
+  min-height: 34px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.arr-dragging,
+.arr-dragging button.arr-chip {
+  cursor: grabbing;
+}
+
+.arr-ghost {
+  position: fixed;
+  z-index: 60;
+  transform: translate(-50%, -130%);
+  padding: 6px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--panel-bg);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 0.9rem;
+  pointer-events: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+}
+
+.arr-details {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.arr-details-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.arr-details-fields .hint {
+  margin: 0;
+}
+
+.arr-details-title {
+  font-weight: 700;
+}
+
+.arr-details-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.arr-tray {
+  margin-top: 18px;
+}
+
+.arr-tray h3 {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-dim);
+}
+
+.arr-set-options {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.arr-check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 0.9rem;
+}
+
+.arr-check input {
+  margin-top: 3px;
+}
+
+.arr-set-song {
+  margin-top: 4px;
+}
+
+/* A set song with its own arrangement says so under its title; it opens the arrangement. */
+button.link-button.set-entry-arrangement {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 400;
+  text-align: left;
 }

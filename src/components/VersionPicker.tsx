@@ -3,7 +3,7 @@ import type { SongStore, SongSummary } from '../lib/songStore';
 import type { PublicSongStore, PublicSongSummary } from '../lib/publicSongStore';
 import { versionLabel } from '../lib/songDocument';
 import type { VersionRef } from '../lib/lastVersion';
-import { RowMenu } from './RowMenu';
+import { RowMenu, type RowMenuItem } from './RowMenu';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { useVersionNameSuggestions } from '../hooks/useVersionNameSuggestions';
 
@@ -33,6 +33,8 @@ interface Props {
   onCreate?: (name: string) => Promise<void>;
   /** Only when the open version is the user's own. */
   ownActions?: OwnVersionActions;
+  /** Other things to do with the open version (open its public page), in its ⋯ menu. */
+  moreItems?: RowMenuItem[];
 }
 
 /** One version in the dropdown. A version the user published is listed once, as their own. */
@@ -50,7 +52,7 @@ const refValue = (ref: VersionRef) => `${ref.kind}:${ref.id}`;
  * Mount it keyed by the open version and its public id, so it reloads the list after a version
  * is added, removed, regrouped, published or unpublished.
  */
-export function VersionPicker({ workId, current, currentName, songStore, publicStore, onSelect, onCreate, ownActions }: Props) {
+export function VersionPicker({ workId, current, currentName, songStore, publicStore, onSelect, onCreate, ownActions, moreItems = [] }: Props) {
   const [own, setOwn] = useState<SongSummary[]>([]);
   const [shared, setShared] = useState<PublicSongSummary[]>([]);
   const [dialog, setDialog] = useState<'new' | 'rename' | 'delete' | 'move' | 'unpublish' | null>(null);
@@ -131,23 +133,23 @@ export function VersionPicker({ workId, current, currentName, songStore, publicS
       </label>
       {(onCreate || ownActions) && (
         <span className="version-actions">
-          {onCreate && (
+          {/* Someone else's song: making a version of your own is the thing to do here. */}
+          {onCreate && !ownActions && (
             <button className="secondary" onClick={() => setDialog('new')}>
               Create new version
             </button>
           )}
-          {ownActions?.onPublish && !publicId && (
-            <button className="secondary" onClick={ownActions.onPublish}>
-              Publish
-            </button>
-          )}
+          {/* Your own: everything about the version goes in one menu beside it. */}
           {ownActions && (
             <RowMenu
-              label="More version actions"
+              label="Version actions"
               items={[
+                onCreate && { label: 'Create new version…', onSelect: () => setDialog('new') },
+                ownActions.onPublish && !publicId && { label: 'Publish…', onSelect: ownActions.onPublish },
+                ...moreItems,
                 { label: 'Rename', onSelect: () => setDialog('rename') },
                 { label: 'Move to another song…', onSelect: () => setDialog('move') },
-                ...(publicId && ownActions.onUnpublish ? [{ label: 'Unpublish', onSelect: () => setDialog('unpublish') }] : []),
+                !!publicId && !!ownActions.onUnpublish && { label: 'Unpublish', onSelect: () => setDialog('unpublish') },
                 { label: 'Delete version', danger: true, onSelect: () => setDialog('delete') },
               ]}
             />

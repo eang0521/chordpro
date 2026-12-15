@@ -5,6 +5,7 @@ import type { BlockMap } from '../lib/arrangement';
 import type { PrintOptions } from '../lib/pageLayout';
 import { deriveFlatSyllables } from '../lib/arrangement';
 import { ChordChartView } from './ChordChartView';
+import { songKeysOf } from '../lib/chordChart';
 import { ExportView } from './ExportView';
 import { KeyControl } from './KeyControl';
 
@@ -63,7 +64,8 @@ export function SongSheet({
   capo,
   onCapoChange,
 }: Props) {
-  const [view, setView] = useState<'chart' | 'chordpro'>('chart');
+  // The chart (as pages, or compact) or its ChordPro text: one switch above it picks.
+  const [view, setView] = useState<'page' | 'compact' | 'chordpro'>('page');
   const flatSyllables = useMemo(() => deriveFlatSyllables(blocks, arrangement), [blocks, arrangement]);
 
   return (
@@ -71,31 +73,36 @@ export function SongSheet({
       <div className="toolbar">
         {back}
         {versions}
-        <button className="secondary" onClick={() => setView(view === 'chart' ? 'chordpro' : 'chart')}>
-          {view === 'chart' ? 'Show ChordPro' : 'Show chart'}
-        </button>
-        {/* The chart has its own key control. */}
-        {view === 'chordpro' && <KeyControl songKey={songKey} onChange={onSongKeyChange} allowMinorSwitch={allowMinorSwitch} />}
         <span className="toolbar-spacer" />
         {actions}
       </div>
       {notices}
 
       {view === 'chordpro' ? (
+        <>
+        {/* The chart has its own key control and view switch; the text gets the same. */}
+        <div className="chart-panel-actions chordpro-view-actions">
+          <KeyControl songKey={songKey} onChange={onSongKeyChange} allowMinorSwitch={allowMinorSwitch} />
+          <span className="capo-switch" role="group" aria-label="Chart view">
+            <button className="secondary" aria-pressed={false} onClick={() => setView('page')}>
+              Page
+            </button>
+            <button className="secondary" aria-pressed={false} onClick={() => setView('compact')}>
+              Compact
+            </button>
+            <button className="secondary chart-toggle-active" aria-pressed>
+              ChordPro
+            </button>
+          </span>
+        </div>
         <ExportView
           // Remount on a key change so the ChordPro text is regenerated in the new key.
           key={songKey}
           readOnly
           song={{ title, key: songKey, syllables: flatSyllables, credits }}
-          blocks={blocks}
-          arrangement={arrangement}
-          fontId={fontId}
-          onFontIdChange={onFontIdChange}
-          lineSpacing={lineSpacing}
-          onLineSpacingChange={onLineSpacingChange}
-          printOptions={printOptions}
-          onPrintOptionsChange={onPrintOptionsChange}
+          keys={songKeysOf(blocks, arrangement, songKey)}
         />
+        </>
       ) : (
         <ChordChartView
           inline
@@ -114,6 +121,9 @@ export function SongSheet({
           credits={credits}
           capo={capo}
           onCapoChange={onCapoChange}
+          view={view}
+          onViewChange={setView}
+          otherView={{ label: 'ChordPro', onSelect: () => setView('chordpro') }}
         />
       )}
     </div>

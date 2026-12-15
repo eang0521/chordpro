@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SetEntry, SetSongDocument, SetStore, SongSet } from '../lib/setStore';
-import { inChartMode, shareSetUrl } from '../lib/setStore';
+import { asPlayedInSet, inChartMode, shareSetUrl } from '../lib/setStore';
 import { versionSuffix, type SongStore, type SongSummary } from '../lib/songStore';
 import type { SongDocument } from '../lib/songDocument';
-import { keyLike } from '../lib/musicTheory';
 import { KeySelect } from './KeySelect';
 import { songKeysOf } from '../lib/chordChart';
 import { makeId } from '../lib/id';
@@ -14,6 +13,9 @@ import { useSetView } from '../hooks/useSetView';
 import { CapoSelect } from './CapoControls';
 import { SetPrintPanel } from './SetPrintPanel';
 import { SongPicker } from './SongPicker';
+import { RowMenu } from './RowMenu';
+import { ArrangementEditor } from './ArrangementEditor';
+import { arrangementInSet, sectionsLeftOut } from '../lib/setArrangement';
 import { useSetPrintSettings } from '../hooks/useSetPrintSettings';
 
 interface Props {
@@ -86,7 +88,7 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
     () =>
       (set?.entries ?? []).map((e): SetSongDocument | null => {
         const doc = docs.get(e.songId);
-        return doc ? { ...doc, key: keyLike(doc.key, e.key), capo: e.capo } : null;
+        return doc ? asPlayedInSet(doc, e) : null;
       }),
     [set?.entries, docs],
   );
@@ -101,6 +103,10 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
 
   const update = (change: Partial<SongSet>) => setSet((prev) => (prev ? { ...prev, ...change } : prev));
   const setEntries = (fn: (entries: SetEntry[]) => SetEntry[]) => setSet((prev) => (prev ? { ...prev, entries: fn(prev.entries) } : prev));
+
+  // The song whose arrangement for this set is being edited, by its place in the set.
+  const [arranging, setArranging] = useState<number | null>(null);
+  const setEntryAt = (at: number, fn: (entry: SetEntry) => SetEntry) => setEntries((entries) => entries.map((x, j) => (j === at ? fn(x) : x)));
 
   // The song being dragged to a new place in the set, if any.
   const [draggedAt, setDraggedAt] = useState<number | null>(null);
@@ -134,7 +140,7 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
     const loaded = await Promise.all(currentSet.entries.map((e) => docs.get(e.songId) ?? songStore.get(e.songId)));
     return currentSet.entries.flatMap((entry, i): SetSongDocument[] => {
       const doc = loaded[i];
-      return doc ? [{ ...doc, key: keyLike(doc.key, entry.key), capo: entry.capo }] : [];
+      return doc ? [asPlayedInSet(doc, entry)] : [];
     });
   }
 
@@ -172,11 +178,31 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
             </>
           )}
         </span>
-        {!link && (
-          <button className="secondary" onClick={() => void shareLink(set)}>
-            Share link
-          </button>
+        {/* Sharing is one menu: make the link (copied as it's made), copy it again, or stop. */}
+        {link && (
+          <span className="library-public" title={`Anyone with the link can see and print this set: ${link}`}>
+            {copied ? 'Link copied' : 'Shared by link'}
+          </span>
         )}
+        <RowMenu
+          text="Share"
+          label="Share this set by link"
+          items={
+            link
+              ? [
+                  {
+                    label: 'Copy link',
+                    onSelect: () =>
+                      void navigator.clipboard
+                        .writeText(link)
+                        .then(() => setCopied(true))
+                        .catch(() => setCopied(false)),
+                  },
+                  { label: 'Stop sharing', danger: true, onSelect: () => update({ shareToken: null }) },
+                ]
+              : [{ label: 'Make a share link (and copy it)', onSelect: () => void shareLink(set) }]
+          }
+        />
       </div>
 
       {error && <p className="hint library-error">{error}</p>}
@@ -191,28 +217,6 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
           />
         </label>
 
-        {link && (
-          <div className="set-share">
-            <span className="set-share-label">Anyone with this link can see and print this set</span>
-            <div className="set-share-row">
-              <input readOnly value={link} onFocus={(e) => e.target.select()} aria-label="Share link" />
-              <button
-                className="secondary"
-                onClick={() =>
-                  void navigator.clipboard
-                    .writeText(link)
-                    .then(() => setCopied(true))
-                    .catch(() => setCopied(false))
-                }
-              >
-                {copied ? 'Copied' : 'Copy'}
-              </button>
-              <button className="secondary danger" onClick={() => update({ shareToken: null })}>
-                Stop sharing
-              </button>
-            </div>
-          </div>
-        )}
 
         {set.entries.length === 0 && <p className="hint">No songs yet. Add them below, in the order they&rsquo;ll be played.</p>}
 
@@ -239,6 +243,16 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
                   <span className="set-entry-number">{i + 1}</span>
                   <span className="set-entry-title">
                     {song ? titleOf(song) : songs ? <em className="set-entry-missing">Deleted song</em> : '…'}
+                    {(entry.arrangement || entry.chorusOnce) && (
+                      <button className="link-button set-entry-arrangement" onClick={() => setArranging(i)}>
+                        {[entry.arrangement && 'Own order', entry.chorusOnce && 'chorus once'].filter(Boolean).join(', ')}
+                        {(() => {
+                          const doc = docs.get(entry.songId);
+                          const left = doc ? sectionsLeftOut(doc.blocks, doc.arrangement, entry.arrangement) : [];
+                          return left.length ? ` (leaves out ${left.map((b) => b.label || b.type).join(', ')})` : '';
+                        })()}
+                      </button>
+                    )}
                   </span>
                   <label className="set-entry-key">
                     <span>Key</span>
@@ -257,33 +271,24 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
                       keys={charts[i] ? songKeysOf(charts[i].blocks, charts[i].arrangement, charts[i].key) : [entry.key]}
                       onChange={(capo) =>
                         setEntries((entries) =>
-                          entries.map((x, j) => (j === i ? (capo ? { ...x, capo } : { songId: x.songId, key: x.key }) : x)),
+                          entries.map((x, j) => {
+                            if (j !== i) return x;
+                            const { capo: _old, ...rest } = x;
+                            return capo ? { ...rest, capo } : rest;
+                          }),
                         )
                       }
                     />
                   )}
-                  <span className="set-entry-actions">
-                    <button className="secondary" aria-label="Move up" title="Move up" disabled={i === 0} onClick={() => move(i, i - 1)}>
-                      &#9650;
-                    </button>
-                    <button
-                      className="secondary"
-                      aria-label="Move down"
-                      title="Move down"
-                      disabled={i === set.entries.length - 1}
-                      onClick={() => move(i, i + 1)}
-                    >
-                      &#9660;
-                    </button>
-                    <button
-                      className="secondary danger"
-                      aria-label="Remove from set"
-                      title="Remove from set"
-                      onClick={() => setEntries((entries) => entries.filter((_, j) => j !== i))}
-                    >
-                      &times;
-                    </button>
-                  </span>
+                  <RowMenu
+                    label={`Actions for ${song ? titleOf(song) : 'this song'}`}
+                    items={[
+                      !!docs.get(entry.songId) && { label: 'Arrangement…', onSelect: () => setArranging(i) },
+                      i > 0 && { label: 'Move up', onSelect: () => move(i, i - 1) },
+                      i < set.entries.length - 1 && { label: 'Move down', onSelect: () => move(i, i + 1) },
+                      { label: 'Remove from set', danger: true, onSelect: () => setEntries((entries) => entries.filter((_, j) => j !== i)) },
+                    ]}
+                  />
                 </li>
               );
             })}
@@ -296,6 +301,39 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
           onPick={(song) => setEntries((entries) => [...entries, { songId: song.id, key: song.keys[0] ?? 'C' }])}
         />
       </div>
+
+      {arranging !== null &&
+        set.entries[arranging] &&
+        (() => {
+          const entry = set.entries[arranging];
+          const doc = docs.get(entry.songId);
+          if (!doc) return null;
+          return (
+            <ArrangementEditor
+              blocks={doc.blocks}
+              arrangement={arrangementInSet(doc.blocks, doc.arrangement, entry.arrangement)}
+              songKey={entry.key}
+              onChange={(_blocks, arrangement) => setEntryAt(arranging, (x) => ({ ...x, arrangement }))}
+              onClose={() => setArranging(null)}
+              set={{
+                songTitle: doc.title,
+                songArrangement: doc.arrangement,
+                custom: !!entry.arrangement,
+                chorusOnce: !!entry.chorusOnce,
+                onChorusOnceChange: (on) =>
+                  setEntryAt(arranging, (x) => {
+                    const { chorusOnce: _old, ...rest } = x;
+                    return on ? { ...rest, chorusOnce: true } : rest;
+                  }),
+                onUseSong: () =>
+                  setEntryAt(arranging, (x) => {
+                    const { arrangement: _old, ...rest } = x;
+                    return rest;
+                  }),
+              }}
+            />
+          );
+        })()}
 
       <SetPrintPanel
         name={set.name}

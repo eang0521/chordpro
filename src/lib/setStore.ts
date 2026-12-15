@@ -2,9 +2,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { KeyName } from '../types';
 import { KEY_NAMES, keyLike } from './musicTheory';
 import { upgradeSongDocument, type SongDocument } from './songDocument';
+import { playedInSet, readArrangement, type EntryArrangement } from './setArrangement';
 
-/** One song in a set, in the key it'll be played in. */
-export interface SetEntry {
+/** One song in a set, in the key it'll be played in, and in the song's own arrangement unless
+ * the set has its own for it (see EntryArrangement). */
+export interface SetEntry extends EntryArrangement {
   songId: string;
   key: KeyName;
   /** The fret a guitarist capos at for this song (unset or 0 for none): its chart shows the chord
@@ -15,8 +17,14 @@ export interface SetEntry {
 /** The highest capo a set offers. */
 export const MAX_CAPO = 9;
 
-/** A song as a set plays it: in the set's key, with its capo if it has one. */
+/** A song as a set plays it: in the set's key, with its capo if it has one, in the set's arrangement. */
 export type SetSongDocument = SongDocument & { capo?: number };
+
+/** The song as the set entry plays it: its key, capo and arrangement. */
+export function asPlayedInSet(doc: SongDocument, entry: Omit<SetEntry, 'songId'>): SetSongDocument {
+  const { blocks, arrangement } = playedInSet(doc.blocks, doc.arrangement, entry);
+  return { ...doc, key: keyLike(doc.key, entry.key), capo: entry.capo, blocks, arrangement };
+}
 
 /** A set's songs as they're shown and printed: with their capos for capo charts, or every song
  * at the key played (no capo) for standard charts. */
@@ -73,7 +81,14 @@ function readEntries(value: unknown): SetEntry[] {
   if (!Array.isArray(value)) return [];
   return value
     .filter((e): e is SetEntry => typeof e === 'object' && e !== null && typeof e.songId === 'string' && isKeyName(e.key))
-    .map(({ songId, key, capo }) => (readCapo(capo) ? { songId, key, capo: readCapo(capo) } : { songId, key }));
+    .map((e) => readEntryExtras({ songId: e.songId, key: e.key }, e));
+}
+
+/** A stored entry's capo and arrangement, if it has them, on top of its song and key. */
+function readEntryExtras<T extends object>(base: T, raw: { capo?: unknown; arrangement?: unknown; chorusOnce?: unknown }): T & EntryArrangement & { capo?: number } {
+  const capo = readCapo(raw.capo);
+  const arrangement = readArrangement(raw.arrangement);
+  return { ...base, ...(capo ? { capo } : {}), ...(arrangement ? { arrangement } : {}), ...(raw.chorusOnce === true ? { chorusOnce: true } : {}) };
 }
 
 /** The `sets` table and `get_shared_set` function from supabase/migrations/0003_sets.sql. */
@@ -128,11 +143,14 @@ export function createSupabaseSetStore(client: SupabaseClient): SetStore {
       if (error) throw error;
       if (!data) return null;
       const songs: SetSongDocument[] = [];
-      for (const song of (data.songs ?? []) as { key: unknown; capo?: unknown; document: unknown }[]) {
+      for (const song of (data.songs ?? []) as { key: unknown; capo?: unknown; arrangement?: unknown; chorusOnce?: unknown; document: unknown }[]) {
         const result = upgradeSongDocument(song.document);
         // A song saved by a newer app version than this one is skipped rather than failing the set.
         if (result.ok) {
-          songs.push({ ...result.doc, key: isKeyName(song.key) ? keyLike(result.doc.key, song.key) : result.doc.key, capo: readCapo(song.capo) });
+          // The arrangement arrives once the database passes it on (0006_set_arrangements.sql);
+          // until then a shared set plays each song's own.
+          const entry = readEntryExtras({ key: isKeyName(song.key) ? song.key : result.doc.key }, song);
+          songs.push(asPlayedInSet(result.doc, entry));
         }
       }
       return { name: data.name as string, songs };

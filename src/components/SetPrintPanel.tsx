@@ -6,6 +6,7 @@ import { usePdfOutput } from '../hooks/usePdfOutput';
 import { CapoChartsSwitch } from './CapoControls';
 import { PrintOptionsControls } from './PrintOptionsControls';
 import { PdfButtons } from './PdfButtons';
+import { MenuPanel } from './RowMenu';
 
 interface Props {
   /** The set's name, for the PDF's title and file name. */
@@ -32,12 +33,13 @@ export function SetPrintPanel({ name, loadSongs, empty, capoCharts, onCapoCharts
 
   return (
     <section className="panel set-print" aria-label="Print">
+      {/* The same as a song's chart toolbar: what kind of chart, printing, and the sheet in Layout. */}
       <div className="set-print-options">
         <CapoChartsSwitch capoCharts={capoCharts} onChange={onCapoChartsChange} />
-        <PrintOptionsControls value={printOptions} onChange={onPrintOptionsChange} showFit={false} showDoubleSided />
-      </div>
-      <div className="set-print-actions">
         <PdfButtons output={output} disabled={empty} />
+        <MenuPanel text="Layout" label="Paper and printing">
+          <PrintOptionsControls value={printOptions} onChange={onPrintOptionsChange} showFit={false} showDoubleSided />
+        </MenuPanel>
       </div>
       {output.error && <p className="hint library-error">{output.error}</p>}
     </section>

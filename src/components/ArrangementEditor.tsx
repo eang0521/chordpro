@@ -1,28 +1,35 @@
-import { useState } from 'react';
-import type { ReactNode } from 'react';
+import { useRef, useState } from 'react';
 import type { ArrangementEntry, Block, KeyName, SectionType } from '../types';
 import type { BlockMap } from '../lib/arrangement';
-import {
-  blockIdsOf,
-  duplicateArrangementItem,
-  isKeyChange,
-  keyShiftBefore,
-  makeKeyChange,
-  moveArrangementItem,
-  removeArrangementItem,
-  unlinkArrangementItem,
-} from '../lib/arrangement';
+import { blockIdsOf, isKeyChange, keyShiftBefore, makeKeyChange, moveArrangementItem, removeArrangementItem, unlinkArrangementItem } from '../lib/arrangement';
 import { makeInstrumentalBlock } from '../lib/chordSlots';
 import { semitonesBetween, transposeKey } from '../lib/musicTheory';
+import { songSections } from '../lib/setArrangement';
 import { KeySelect } from './KeySelect';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+
+/** For a set: the song's own arrangement to start from and go back to, and the set's options. */
+export interface SetArrangementOptions {
+  songTitle: string;
+  /** The song's own arrangement, whose sections the set can use. */
+  songArrangement: ArrangementEntry[];
+  /** The set has its own arrangement for the song (rather than the song's). */
+  custom: boolean;
+  chorusOnce: boolean;
+  onChorusOnceChange: (value: boolean) => void;
+  /** Back to the song's own arrangement. */
+  onUseSong: () => void;
+}
 
 interface Props {
   blocks: BlockMap;
   arrangement: ArrangementEntry[];
   songKey: KeyName;
+  /** For a set only the arrangement changes: the song's sections are the song's. */
   onChange: (blocks: BlockMap, arrangement: ArrangementEntry[]) => void;
   onClose: () => void;
+  /** Editing a set's arrangement of the song rather than the song's own. */
+  set?: SetArrangementOptions;
 }
 
 /** "up a whole step", "down a half step", ... for a change of `semitones` (0-11) up. */
@@ -42,6 +49,9 @@ const TYPE_OPTIONS: { value: SectionType; label: string }[] = [
   { value: 'other', label: 'Other' },
 ];
 
+const typeName = (type: SectionType) => TYPE_OPTIONS.find((o) => o.value === type)?.label ?? 'Section';
+const blockName = (block: Block) => block.label.trim() || typeName(block.type);
+
 function previewText(block: Block): string {
   if (block.syllables.every((s) => s.isChordSlot)) return '(chords only)';
   let text = '';
@@ -50,210 +60,396 @@ function previewText(block: Block): string {
     text += s.text;
   });
   if (!text) return '(no lyrics)';
-  return text.length > 70 ? `${text.slice(0, 70)}…` : text;
+  return text.length > 90 ? `${text.slice(0, 90)}…` : text;
 }
 
-export function ArrangementEditor({ blocks, arrangement, songKey, onChange, onClose }: Props) {
-  useEscapeKey(onClose);
-  const [draggedAt, setDraggedAt] = useState<number | null>(null);
+/** What's being dragged: a chip already in the song (by position), or a section from the tray. */
+type DragSource = { kind: 'seq'; index: number } | { kind: 'tray'; make: (at: number) => ArrangementEntry; label: string };
 
-  function move(from: number, to: number) {
-    onChange(blocks, moveArrangementItem(arrangement, from, to));
+interface DragState {
+  source: DragSource;
+  label: string;
+  x: number;
+  y: number;
+  /** Where it would go if dropped now (0 to the arrangement's length), or null: not over the song. */
+  insertAt: number | null;
+}
+
+// A press has to move this far (in pixels) before it's a drag rather than a tap.
+const DRAG_THRESHOLD = 6;
+
+/**
+ * The song's sections in the order they're played, as a row of chips to drag into order. The
+ * tray under it holds every section of the song, to drag in (or tap) to play one again. Tapping a
+ * chip shows what it can do: rename it, play it more times, a key change before it, remove it.
+ * Works the same with a mouse or a finger. For a set it changes only the set's order: the
+ * song's own sections, and their words and chords, stay as they are.
+ */
+export function ArrangementEditor({ blocks, arrangement, songKey, onChange, onClose, set }: Props) {
+  useEscapeKey(onClose);
+  const [selectedAt, setSelected] = useState<number | null>(null);
+  // A removed chip can leave the selection past the end: then nothing is selected.
+  const selected = selectedAt !== null && selectedAt < arrangement.length ? selectedAt : null;
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const seqRef = useRef<HTMLOListElement>(null);
+  // A drag ends in a click on whatever's under it; that click shouldn't also select or add.
+  const justDragged = useRef(false);
+
+  const selectedEntry = selected !== null ? arrangement[selected] : undefined;
+
+  const setArrangement = (next: ArrangementEntry[]) => onChange(blocks, next);
+
+  const occurrences = new Map<string, number>();
+  blockIdsOf(arrangement).forEach((id) => occurrences.set(id, (occurrences.get(id) ?? 0) + 1));
+  const sectionCount = blockIdsOf(arrangement).length;
+
+  // The sections that can be added: a set's come from the song's own arrangement, so a section
+  // the set left out can come back.
+  const traySections = set ? songSections(blocks, set.songArrangement) : songSections(blocks, arrangement);
+
+  function insert(entry: ArrangementEntry, at: number, extraBlocks?: BlockMap) {
+    const next = [...arrangement];
+    next.splice(at, 0, entry);
+    onChange(extraBlocks ? { ...blocks, ...extraBlocks } : blocks, next);
+    setSelected(at);
   }
 
-  function duplicate(at: number) {
-    onChange(blocks, duplicateArrangementItem(arrangement, at));
+  function moveTo(from: number, insertAt: number) {
+    const to = insertAt > from ? insertAt - 1 : insertAt;
+    if (to === from) return;
+    setArrangement(moveArrangementItem(arrangement, from, to));
+    setSelected(to);
   }
 
   function remove(at: number) {
-    const result = removeArrangementItem(blocks, arrangement, at);
-    onChange(result.blocks, result.arrangement);
+    const entry = arrangement[at];
+    if (!set && typeof entry === 'string' && occurrences.get(entry) === 1 && blocks[entry]?.syllables.some((s) => s.text.trim())) {
+      const ok = window.confirm(`This is the only place "${blockName(blocks[entry])}" is played, so removing it deletes its words and chords from the song. Remove it?`);
+      if (!ok) return;
+    }
+    if (set) setArrangement(arrangement.filter((_, i) => i !== at));
+    else {
+      const result = removeArrangementItem(blocks, arrangement, at);
+      onChange(result.blocks, result.arrangement);
+    }
+    setSelected(null);
   }
 
-  function unlink(at: number) {
-    const result = unlinkArrangementItem(blocks, arrangement, at);
-    onChange(result.blocks, result.arrangement);
+  function updateBlock(blockId: string, change: Partial<Block>) {
+    const merged = { ...blocks[blockId], ...change };
+    if (merged.repeat !== undefined && merged.repeat <= 1) delete merged.repeat;
+    onChange({ ...blocks, [blockId]: merged }, arrangement);
   }
 
-  /** Adds a chord-only section (intro, turn, tag...) at the end; drag it where it belongs. */
-  function addInstrumental() {
+  // Where the pointer would drop: before the first chip whose middle is past it, reading the
+  // chips left to right and row by row, or at the end. Null when it's nowhere near the song.
+  function insertionPoint(x: number, y: number): number | null {
+    const list = seqRef.current;
+    if (!list) return null;
+    const box = list.getBoundingClientRect();
+    const slack = 40;
+    if (x < box.left - slack || x > box.right + slack || y < box.top - slack || y > box.bottom + slack) return null;
+    const chips = [...list.querySelectorAll<HTMLElement>('[data-seq-index]')];
+    for (const chip of chips) {
+      const r = chip.getBoundingClientRect();
+      if (y < r.top) return Number(chip.dataset.seqIndex);
+      if (y <= r.bottom && x < r.left + r.width / 2) return Number(chip.dataset.seqIndex);
+    }
+    return arrangement.length;
+  }
+
+  function startPress(e: React.PointerEvent, source: DragSource, label: string) {
+    if (e.button !== 0) return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let dragging = false;
+    let current: DragState | null = null;
+
+    const onMove = (ev: PointerEvent) => {
+      if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_THRESHOLD) return;
+      dragging = true;
+      ev.preventDefault();
+      current = { source, label, x: ev.clientX, y: ev.clientY, insertAt: insertionPoint(ev.clientX, ev.clientY) };
+      setDrag(current);
+    };
+    const finish = (cancelled: boolean) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      if (!dragging) return;
+      justDragged.current = true;
+      setTimeout(() => (justDragged.current = false), 0);
+      setDrag(null);
+      const at = current?.insertAt;
+      if (cancelled || at == null) return;
+      if (source.kind === 'seq') moveTo(source.index, at);
+      else dropFromTray(source.make, at);
+    };
+    const onUp = () => finish(false);
+    const onCancel = () => finish(true);
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+  }
+
+  function dropFromTray(make: (at: number) => ArrangementEntry, at: number) {
+    const entry = make(at);
+    // A new instrumental section is a new block of the song's.
+    if (typeof entry === 'string' && !blocks[entry]) {
+      const block = pendingBlocks.current.get(entry);
+      if (block) insert(entry, at, { [entry]: block });
+      return;
+    }
+    insert(entry, at);
+  }
+
+  // A block made for the tray's "Instrumental" before it's dropped in (see dropFromTray).
+  const pendingBlocks = useRef(new Map<string, Block>());
+  const makeInstrumental = () => {
     const block = makeInstrumentalBlock();
-    onChange({ ...blocks, [block.id]: block }, [...arrangement, block.id]);
+    pendingBlocks.current.set(block.id, block);
+    return block.id;
+  };
+  const makeKeyChangeAt = (at: number) => makeKeyChange(keyShiftBefore(arrangement, at) + 2);
+
+  // Tapping something in the tray adds it after the selected chip, or at the end.
+  const addAt = selected !== null ? selected + 1 : arrangement.length;
+
+  function chipLabel(entry: ArrangementEntry): string {
+    if (isKeyChange(entry)) return `Key: ${transposeKey(songKey, entry.semitones)}`;
+    return blocks[entry] ? blockName(blocks[entry]) : 'Missing section';
   }
 
-  /** Inserts a key change before position `at`, defaulting to up a whole step from the key there. */
-  function addKeyChange(at: number) {
-    const next = [...arrangement];
-    next.splice(at, 0, makeKeyChange(keyShiftBefore(arrangement, at) + 2));
-    onChange(blocks, next);
-  }
-
-  function setKeyChangeTarget(at: number, key: KeyName) {
-    const next = arrangement.map((entry, i) =>
-      i === at && isKeyChange(entry) ? { ...entry, semitones: semitonesBetween(songKey, key) } : entry,
+  // The chips, with a gap where a dragged one would land.
+  const chips: React.ReactNode[] = [];
+  arrangement.forEach((entry, i) => {
+    if (drag?.insertAt === i) chips.push(<li key="drop" className="arr-drop-marker" aria-hidden />);
+    const block = isKeyChange(entry) ? null : blocks[entry];
+    if (!isKeyChange(entry) && !block) return;
+    const dragged = drag?.source.kind === 'seq' && drag.source.index === i;
+    chips.push(
+      <li key={`${isKeyChange(entry) ? entry.id : entry}-${i}`} data-seq-index={i} className="arr-chip-item">
+        <button
+          type="button"
+          className={`arr-chip ${isKeyChange(entry) ? 'arr-chip-key' : `arr-chip-${block!.type}`} ${selected === i ? 'selected' : ''} ${dragged ? 'dragging' : ''}`}
+          aria-pressed={selected === i}
+          onPointerDown={(e) => startPress(e, { kind: 'seq', index: i }, chipLabel(entry))}
+          onClick={() => {
+            if (justDragged.current) return;
+            setSelected(selected === i ? null : i);
+          }}
+          onKeyDown={(e) => {
+            // Alt + arrows move the chip, for a keyboard.
+            if (!e.altKey) return;
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+              e.preventDefault();
+              if (i > 0) moveTo(i, i - 1);
+            } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+              e.preventDefault();
+              if (i < arrangement.length - 1) moveTo(i, i + 2);
+            }
+          }}
+        >
+          <span className="arr-chip-label">{chipLabel(entry)}</span>
+          {block?.repeat && block.repeat > 1 && <span className="arr-chip-badge">{block.repeat}x</span>}
+        </button>
+      </li>,
     );
-    onChange(blocks, next);
-  }
+  });
+  if (drag?.insertAt === arrangement.length) chips.push(<li key="drop" className="arr-drop-marker" aria-hidden />);
 
-  function renameBlock(blockId: string, label: string) {
-    onChange({ ...blocks, [blockId]: { ...blocks[blockId], label } }, arrangement);
-  }
-
-  function setRepeat(blockId: string, times: number) {
-    const { repeat: _old, ...block } = blocks[blockId];
-    onChange({ ...blocks, [blockId]: times > 1 ? { ...block, repeat: times } : block }, arrangement);
-  }
-
-  function retypeBlock(blockId: string, type: SectionType) {
-    onChange({ ...blocks, [blockId]: { ...blocks[blockId], type } }, arrangement);
-  }
-
-  // How many times each block currently appears, so we can tell the user edits are shared.
-  const occurrenceCounts = new Map<string, number>();
-  blockIdsOf(arrangement).forEach((id) => occurrenceCounts.set(id, (occurrenceCounts.get(id) ?? 0) + 1));
-  const sectionCount = blockIdsOf(arrangement).length;
-
-  /** The parts every card shares: drag handle and up/down arrows. */
-  function renderCard(i: number, key: string, extraClass: string, body: ReactNode, actions: ReactNode) {
-    return (
-      <div
-        key={key}
-        className={`arrangement-card ${extraClass} ${draggedAt === i ? 'dragging' : ''}`}
-        draggable
-        onDragStart={() => setDraggedAt(i)}
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={() => {
-          if (draggedAt !== null) move(draggedAt, i);
-          setDraggedAt(null);
-        }}
-        onDragEnd={() => setDraggedAt(null)}
-      >
-        <span className="arrangement-card-handle" title="Drag to reorder">
-          &#8942;&#8942;
-        </span>
-        <div className="arrangement-card-move">
-          <button className="secondary arrangement-card-step" disabled={i === 0} onClick={() => move(i, i - 1)} aria-label="Move up">
-            &#9650;
-          </button>
-          <button
-            className="secondary arrangement-card-step"
-            disabled={i === arrangement.length - 1}
-            onClick={() => move(i, i + 1)}
-            aria-label="Move down"
-          >
-            &#9660;
-          </button>
-        </div>
-        <div className="arrangement-card-body">{body}</div>
-        <div className="arrangement-card-actions">{actions}</div>
-      </div>
-    );
-  }
+  const selectedBlock = selectedEntry !== undefined && !isKeyChange(selectedEntry) ? blocks[selectedEntry] : undefined;
+  const linked = selectedBlock ? (occurrences.get(selectedBlock.id) ?? 0) > 1 : false;
 
   return (
     <div className="arrangement-overlay" onClick={onClose}>
-      <div className="arrangement-panel" onClick={(e) => e.stopPropagation()}>
+      <div className={`arrangement-panel arr-panel ${drag ? 'arr-dragging' : ''}`} role="dialog" aria-modal="true" aria-label="Arrangement" onClick={(e) => e.stopPropagation()}>
         <div className="arrangement-panel-header">
-          <h2>Arrange sections</h2>
-          <button className="secondary" onClick={onClose}>
-            Done
-          </button>
+          <h2>{set ? 'Arrangement for this set' : 'Arrangement'}</h2>
+          <button onClick={onClose}>Done</button>
         </div>
-        <p className="hint">
-          Drag a card (or use the arrows) to reorder the song. Duplicate a section to reuse it elsewhere
-          &mdash; every copy stays linked, so editing its lyrics or chords anywhere updates all
-          of its occurrences. Need one copy to differ (e.g. a final chorus with a small change)? Click{' '}
-          <strong>Unlink</strong> on it to give it its own independent content first. <strong>Key change</strong>{' '}
-          adds a key change before a section; everything after it is played in the new key, chords included.
-        </p>
-        <button className="secondary arrangement-add" onClick={addInstrumental}>
-          + Add instrumental section
-        </button>
-        <div className="arrangement-list">
-          {arrangement.map((entry, i) => {
-            if (isKeyChange(entry)) {
-              const from = transposeKey(songKey, keyShiftBefore(arrangement, i));
-              const to = transposeKey(songKey, entry.semitones);
-              return renderCard(
-                i,
-                entry.id,
-                'arrangement-key-change',
-                <div className="arrangement-card-fields">
-                  <span className="arrangement-key-change-title">Key change to</span>
-                  <KeySelect value={to} onChange={(k) => setKeyChangeTarget(i, k)} aria-label="New key" />
-                  <span className="arrangement-card-preview">
-                    from {from}, {describeInterval(semitonesBetween(from, to))}
-                  </span>
-                </div>,
-                <button className="secondary" onClick={() => remove(i)}>
-                  Remove
-                </button>,
-              );
-            }
-            const blockId = entry;
-            const block = blocks[blockId];
-            if (!block) return null;
-            const linked = (occurrenceCounts.get(blockId) ?? 0) > 1;
-            return renderCard(
-              i,
-              `${blockId}-${i}`,
-              '',
+        {set && (
+          <p className="hint arr-set-song">
+            {set.songTitle.trim() || 'Untitled'}: {set.custom ? 'this set’s own order. The song itself doesn’t change.' : 'the song’s own order. Change it here for this set only.'}
+          </p>
+        )}
+        <p className="hint">Drag the sections into the order they’re played. Drag one in from below (or tap it) to play it again. Tap a section for more.</p>
+
+        <ol className="arr-seq" ref={seqRef} aria-label="Sections in the order they're played">
+          {chips}
+        </ol>
+
+        {selectedEntry !== undefined && selected !== null && (
+          <div className="arr-details">
+            {isKeyChange(selectedEntry) ? (
+              <div className="arr-details-fields">
+                <span className="arr-details-title">Key change to</span>
+                <KeySelect
+                  value={transposeKey(songKey, selectedEntry.semitones)}
+                  onChange={(k) =>
+                    setArrangement(arrangement.map((e, i) => (i === selected && isKeyChange(e) ? { ...e, semitones: semitonesBetween(songKey, k) } : e)))
+                  }
+                  aria-label="New key"
+                />
+                <span className="hint">
+                  from {transposeKey(songKey, keyShiftBefore(arrangement, selected))},{' '}
+                  {describeInterval(semitonesBetween(transposeKey(songKey, keyShiftBefore(arrangement, selected)), transposeKey(songKey, selectedEntry.semitones)))}. Everything after it is played in the new key.
+                </span>
+              </div>
+            ) : selectedBlock ? (
               <>
-                <div className="arrangement-card-fields">
-                  <select
-                    className={`section-select section-${block.type}`}
-                    value={block.type}
-                    onChange={(e) => retypeBlock(blockId, e.target.value as SectionType)}
-                  >
-                    {TYPE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    className="arrangement-label-input"
-                    value={block.label}
-                    placeholder="Label (e.g. Verse 1)"
-                    onChange={(e) => renameBlock(blockId, e.target.value)}
-                  />
-                  <select
-                    className="arrangement-repeat"
-                    value={block.repeat ?? 1}
-                    onChange={(e) => setRepeat(blockId, Number(e.target.value))}
-                    aria-label="Times played"
-                    title="How many times this section is played in a row; 2x and up print after its last chord"
-                  >
-                    <option value={1}>once</option>
-                    {[2, 3, 4, 5, 6].map((n) => (
-                      <option key={n} value={n}>
-                        {n}x
-                      </option>
-                    ))}
-                  </select>
-                  {linked && <span className="arrangement-linked-badge">linked</span>}
-                </div>
-                <div className="arrangement-card-preview">{previewText(block)}</div>
-              </>,
-              <>
-                <button className="secondary" onClick={() => duplicate(i)}>
-                  Duplicate
-                </button>
-                {linked && (
-                  <button className="secondary" onClick={() => unlink(i)}>
-                    Unlink
-                  </button>
+                {set ? (
+                  <div className="arr-details-fields">
+                    <span className="arr-details-title">{blockName(selectedBlock)}</span>
+                    {selectedBlock.repeat && selectedBlock.repeat > 1 && <span className="hint">played {selectedBlock.repeat}x</span>}
+                  </div>
+                ) : (
+                  <div className="arr-details-fields">
+                    <select
+                      className={`section-select section-${selectedBlock.type}`}
+                      value={selectedBlock.type}
+                      aria-label="Kind of section"
+                      onChange={(e) => updateBlock(selectedBlock.id, { type: e.target.value as SectionType })}
+                    >
+                      {TYPE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      className="arrangement-label-input"
+                      value={selectedBlock.label}
+                      placeholder="Name (e.g. Verse 1)"
+                      aria-label="Section name"
+                      onChange={(e) => updateBlock(selectedBlock.id, { label: e.target.value })}
+                    />
+                    <select
+                      className="arrangement-repeat"
+                      value={selectedBlock.repeat ?? 1}
+                      onChange={(e) => updateBlock(selectedBlock.id, { repeat: Number(e.target.value) })}
+                      aria-label="Times played in a row"
+                      title="How many times it's played in a row; 2x and up print after its last chord"
+                    >
+                      <option value={1}>once</option>
+                      {[2, 3, 4, 5, 6].map((n) => (
+                        <option key={n} value={n}>
+                          {n}x in a row
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 )}
-                <button className="secondary" onClick={() => addKeyChange(i)} title="Change key before this section">
-                  Key change
+                <p className="arrangement-card-preview">{previewText(selectedBlock)}</p>
+                {linked && !set && (
+                  <p className="hint">
+                    Played {occurrences.get(selectedBlock.id)} times: a change to its words or chords shows every time. Make this one separate to change it
+                    alone (a last chorus that&rsquo;s a little different).
+                  </p>
+                )}
+              </>
+            ) : null}
+            <div className="arr-details-actions">
+              <button className="secondary" disabled={selected === 0} onClick={() => moveTo(selected, selected - 1)}>
+                &larr; Earlier
+              </button>
+              <button className="secondary" disabled={selected === arrangement.length - 1} onClick={() => moveTo(selected, selected + 2)}>
+                Later &rarr;
+              </button>
+              {selectedBlock && (
+                <button className="secondary" onClick={() => insert(selectedBlock.id, selected + 1)}>
+                  Play again after
                 </button>
-                <button className="secondary" onClick={() => remove(i)} disabled={sectionCount <= 1}>
-                  Remove
+              )}
+              {selectedBlock && linked && !set && (
+                <button
+                  className="secondary"
+                  onClick={() => {
+                    const result = unlinkArrangementItem(blocks, arrangement, selected);
+                    onChange(result.blocks, result.arrangement);
+                  }}
+                >
+                  Make separate
                 </button>
-              </>,
-            );
-          })}
+              )}
+              {selectedBlock && (
+                <button className="secondary" onClick={() => insert(makeKeyChangeAt(selected), selected)}>
+                  Key change before
+                </button>
+              )}
+              <button className="secondary danger" disabled={!!selectedBlock && sectionCount <= 1} onClick={() => remove(selected)}>
+                Remove
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="arr-tray">
+          <h3>Add a section</h3>
+          <ul className="arr-tray-list">
+            {traySections.map((block) => (
+              <li key={block.id}>
+                <button
+                  type="button"
+                  className={`arr-chip arr-chip-${block.type} arr-chip-add`}
+                  title={previewText(block)}
+                  onPointerDown={(e) => startPress(e, { kind: 'tray', make: () => block.id, label: blockName(block) }, blockName(block))}
+                  onClick={() => !justDragged.current && insert(block.id, addAt)}
+                >
+                  <span className="arr-chip-label">+ {blockName(block)}</span>
+                </button>
+              </li>
+            ))}
+            <li>
+              <button
+                type="button"
+                className="arr-chip arr-chip-key arr-chip-add"
+                onPointerDown={(e) => startPress(e, { kind: 'tray', make: makeKeyChangeAt, label: 'Key change' }, 'Key change')}
+                onClick={() => !justDragged.current && insert(makeKeyChangeAt(addAt), addAt)}
+              >
+                <span className="arr-chip-label">+ Key change</span>
+              </button>
+            </li>
+            {!set && (
+              <li>
+                <button
+                  type="button"
+                  className="arr-chip arr-chip-instrumental arr-chip-add"
+                  title="A new section of chords only: an intro, turn or tag"
+                  onPointerDown={(e) => startPress(e, { kind: 'tray', make: makeInstrumental, label: 'Instrumental' }, 'Instrumental')}
+                  onClick={() => {
+                    if (justDragged.current) return;
+                    const block = makeInstrumentalBlock();
+                    insert(block.id, addAt, { [block.id]: block });
+                  }}
+                >
+                  <span className="arr-chip-label">+ New instrumental</span>
+                </button>
+              </li>
+            )}
+          </ul>
         </div>
+
+        {set && (
+          <div className="arr-set-options">
+            <label className="arr-check">
+              <input type="checkbox" checked={set.chorusOnce} onChange={(e) => set.onChorusOnceChange(e.target.checked)} />
+              <span>
+                <strong>Chorus once</strong>: write out each chorus only the first time. Later times print as a one-line cue, and the lyrics view leaves
+                them out.
+              </span>
+            </label>
+            <button className="secondary" disabled={!set.custom} onClick={set.onUseSong}>
+              Use the song&rsquo;s own order
+            </button>
+          </div>
+        )}
+
+        {drag && (
+          <div className="arr-ghost" style={{ left: drag.x, top: drag.y }} aria-hidden>
+            {drag.label}
+          </div>
+        )}
       </div>
     </div>
   );
