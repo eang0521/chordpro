@@ -2357,22 +2357,6 @@ button.landing-cta {
   margin: 0 auto;
 }
 
-.landing-recording {
-  margin: 0 auto;
-  max-width: 720px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  overflow: hidden;
-  box-shadow: var(--page-shadow);
-  background: var(--paper);
-}
-
-.landing-recording img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
 .landing-demo-panel {
   padding: 16px;
   overflow-x: auto;
@@ -2454,4 +2438,405 @@ button.landing-cta {
 .landing-footer {
   text-align: center;
   margin-top: -24px;
+}
+
+/* The animated walk through adding a song (components/AddSongDemo.tsx): a small copy of the
+   editor, in the theme's colors, with the chart on paper. */
+.add-song-demo {
+  position: relative;
+  margin: 0 auto;
+  max-width: 720px;
+  width: 100%;
+}
+
+.demo-window {
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: var(--page-shadow);
+  padding: 16px 20px 20px;
+  font-size: 0.9rem;
+  user-select: none;
+}
+
+.demo-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  list-style: none;
+  padding: 0 0 12px;
+  margin: 0 0 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+.demo-steps li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: color 0.3s;
+}
+
+.demo-steps li.active {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.demo-steps li.active .step-number {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.demo-steps li.done .step-number {
+  border-color: var(--ink-line);
+  color: var(--text);
+}
+
+.demo-stage {
+  height: 380px;
+  overflow: hidden;
+}
+
+.demo-pane {
+  animation: demo-pane-in 0.4s ease-out;
+}
+
+.demo-pane h3 {
+  margin: 0 0 12px;
+  font-size: 1.1rem;
+}
+
+@keyframes demo-pane-in {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
+.demo-fields {
+  display: flex;
+  gap: 12px;
+}
+
+.demo-field {
+  flex: 1;
+  margin-bottom: 10px;
+}
+
+.demo-field-key {
+  flex: 0 0 34%;
+}
+
+.demo-label {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-bottom: 4px;
+}
+
+.demo-input {
+  background: var(--field-bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 7px 10px;
+  min-height: 2.2em;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+
+.demo-focused {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-dim);
+}
+
+.demo-select::after {
+  content: '\25BE';
+  float: right;
+  color: var(--text-dim);
+}
+
+.demo-textarea {
+  height: 168px;
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+
+.demo-caret {
+  display: inline-block;
+  width: 1.5px;
+  height: 1.1em;
+  margin-left: 1px;
+  vertical-align: text-bottom;
+  background: var(--text);
+  animation: demo-blink 1s steps(1) infinite;
+}
+
+@keyframes demo-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.demo-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
+.demo-button {
+  display: inline-block;
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 1.5px solid var(--accent);
+  border-radius: 4px;
+  padding: 6px 14px;
+  font-weight: 700;
+  font-size: 0.85rem;
+  transition: transform 0.15s, background 0.15s;
+}
+
+.demo-button-outline {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--ink-line);
+}
+
+.demo-pressed {
+  background: var(--accent-hover);
+  transform: scale(0.95);
+}
+
+.demo-hint {
+  color: var(--text-dim);
+  margin: 0 0 12px;
+}
+
+.demo-hint kbd {
+  font-size: 0.8em;
+}
+
+.demo-verse {
+  background: var(--field-bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 12px 14px;
+}
+
+.demo-section-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.demo-chip-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+.demo-chip {
+  font-family: 'Cascadia Code', Consolas, monospace;
+  font-size: 0.82rem;
+  border: 1px solid var(--border);
+  background: var(--panel-bg);
+  border-radius: 3px;
+  padding: 2px 7px;
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity 0.25s,
+    transform 0.25s;
+}
+
+.demo-chip-in {
+  opacity: 1;
+  transform: none;
+}
+
+.demo-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+
+.demo-key {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-weight: 700;
+  font-size: 0.8rem;
+  transition:
+    background 0.12s,
+    color 0.12s,
+    transform 0.12s;
+}
+
+.demo-key-number {
+  font-weight: 400;
+  font-size: 0.7rem;
+  color: var(--text-dim);
+  margin-right: 2px;
+}
+
+.demo-key-pressed {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  transform: translateY(1px);
+}
+
+.demo-key-pressed .demo-key-number {
+  color: var(--on-accent);
+}
+
+.demo-line {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.32em;
+  padding-top: 1.15em;
+  margin-bottom: 4px;
+  font-size: 1rem;
+}
+
+.demo-word {
+  white-space: nowrap;
+}
+
+.demo-syl {
+  position: relative;
+  border-radius: 3px;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+
+.demo-syl-current {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.demo-chord {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  font-size: 0.72em;
+  font-weight: 700;
+  color: var(--accent);
+  line-height: 1.3;
+  animation: demo-chord-in 0.35s ease-out;
+}
+
+@keyframes demo-chord-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px) scale(0.7);
+  }
+}
+
+.demo-export-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.demo-export-bar h3 {
+  margin: 0 auto 0 0;
+}
+
+.demo-export-bar .demo-label {
+  margin: 0;
+}
+
+.demo-key-select {
+  width: 7.5em;
+  animation: demo-pane-in 0.3s ease-out;
+}
+
+/* The chart is printed paper, in either theme. */
+.demo-paper {
+  --text: var(--paper-ink);
+  --accent: var(--paper-chord);
+  background: var(--paper);
+  color: var(--paper-ink);
+  box-shadow: var(--page-shadow);
+  border-radius: 2px;
+  max-width: 400px;
+  margin: 0 auto;
+  padding: 16px 24px 12px;
+}
+
+.demo-paper .demo-verse {
+  background: none;
+  border: 0;
+  padding: 0;
+  display: flex;
+  gap: 14px;
+}
+
+.demo-paper .demo-section-label {
+  flex: 0 0 auto;
+  padding-top: 1.6em;
+  font-size: 0.62rem;
+}
+
+.demo-paper .demo-line {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.demo-paper-key {
+  font-style: italic;
+  font-size: 0.7rem;
+}
+
+.demo-paper-title {
+  text-align: center;
+  font-weight: 700;
+  font-size: 1.35rem;
+  margin: 2px 0 6px;
+}
+
+.demo-paper-credits {
+  text-align: center;
+  font-size: 0.6rem;
+  margin-top: 14px;
+  color: #66635c;
+}
+
+button.demo-pause {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  padding: 3px 10px;
+  font-size: 0.75rem;
+}
+
+@media (max-width: 560px) {
+  .demo-window {
+    padding: 12px;
+    font-size: 0.8rem;
+  }
+
+  .demo-stage {
+    height: 430px;
+  }
+
+  .demo-steps {
+    padding-right: 60px;
+  }
+
+  .demo-line {
+    font-size: 0.9rem;
+  }
 }

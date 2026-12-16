@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { KeyName } from '../types';
 import { ChordChartView } from './ChordChartView';
+import { AddSongDemo } from './AddSongDemo';
 import { parseChordProText } from '../lib/chordproParser';
 import { DEFAULT_PRINT_OPTIONS, type PrintOptions } from '../lib/pageLayout';
 import { DEFAULT_CHORD_FONT_ID } from '../lib/chordFonts';
@@ -179,18 +180,11 @@ export function Landing({ draftTitle, onStart, onBrowse, onSignIn }: Props) {
         <div className="landing-section-head">
           <h2 id="landing-watch-title">Watch a song come together</h2>
           <p className="hint">
-            A title, a key and two verses pasted in, the syllables checked, chords tapped in with the number keys, and a
-            finished chart moved from G to A.
+            Type in the words, check the syllables, tap the chords on with the number keys, and the chart is ready, in
+            any key.
           </p>
         </div>
-        <figure className="landing-recording">
-          <img
-            src={`${import.meta.env.BASE_URL}demo/add-a-song.webp`}
-            width={720}
-            height={623}
-            alt="Adding Amazing Grace in R4E ChordPro: typing the title and lyrics, reviewing the syllables, tapping chords onto each line, then transposing the printed chart from G to A."
-          />
-        </figure>
+        <AddSongDemo />
       </section>
 
       <section className="landing-demo" aria-labelledby="landing-demo-title">
