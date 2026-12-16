@@ -17,6 +17,7 @@ import { SongLibrary } from './components/SongLibrary';
 import { SignInDialog } from './components/SignInDialog';
 import { SetPasswordDialog } from './components/SetPasswordDialog';
 import { CreditsFields } from './components/CreditsFields';
+import { Landing } from './components/Landing';
 import { parseChordProText } from './lib/chordproParser';
 import { lyricStepsFromBlocks } from './lib/chordproLyrics';
 import { songKeysOf } from './lib/chordChart';
@@ -107,11 +108,13 @@ removeOldDrafts();
  *   #/sets, #/sets/<id>                        the user's sets, one set
  *   #/public, #/public/<id>                    the public songs, one of them
  *   #/set/<share token>                        a set shared by link
- * Anything else (no address, or a sign-in link's token) is the start: the editor when signed
- * out, My Songs when signed in. The user's own screens need them signed in.
+ *   #/write                                    the signed-out editor (the song kept in this browser)
+ * Anything else (no address, or a sign-in link's token) is the start: the introduction to the
+ * site when signed out, My Songs when signed in. The user's own screens need them signed in.
  */
 type Route =
   | { kind: 'home' }
+  | { kind: 'write' }
   | { kind: 'library' }
   | { kind: 'song'; id: string; edit: boolean }
   | { kind: 'sets' }
@@ -123,8 +126,9 @@ const ID = '([0-9a-z-]{8,})';
 const UUID = '([0-9a-f-]{36})';
 
 function parseRoute(hash: string): Route {
-  if (!supabase) return { kind: 'home' };
   const match = (pattern: string) => new RegExp(`^#/${pattern}/?$`, 'i').exec(hash);
+  if (match('write')) return { kind: 'write' };
+  if (!supabase) return { kind: 'home' };
   let m: RegExpExecArray | null;
   if (match('songs')) return { kind: 'library' };
   if ((m = match(`songs/${ID}(/edit)?`))) return { kind: 'song', id: m[1], edit: !!m[2] };
@@ -139,6 +143,8 @@ function routeHash(route: Route): string {
   switch (route.kind) {
     case 'home':
       return '';
+    case 'write':
+      return '#/write';
     case 'library':
       return '#/songs';
     case 'song':
@@ -413,8 +419,8 @@ function App() {
       // Follows an external system (the auth session), which is what an effect is for.
       // oxlint-disable-next-line react/set-state-in-effect
       setSource('cloud');
-      // The song the address names opens by itself; the start is My Songs.
-      if (routeRef.current.kind === 'home') navigate({ kind: 'library' }, true);
+      // The song the address names opens by itself; the start (and the signed-out editor) is My Songs.
+      if (routeRef.current.kind === 'home' || routeRef.current.kind === 'write') navigate({ kind: 'library' }, true);
       // First sign-in on this device: offer to bring the signed-out draft along so it isn't lost.
       const local = loadLocalDraft();
       if (local && !isBlankSong(local) && !wasUploadOffered(local.id)) setDraftToUpload(local);
@@ -554,7 +560,10 @@ function App() {
   // song is ever shown in the editor — never the local draft for a moment while switching over,
   // where an edit would end up in the wrong place.
   const publicScreen = route.kind === 'public' || route.kind === 'sharedSet';
-  const showEditor = auth.status !== 'loading' && (userId ? editingLibrarySong : !publicScreen && source === 'local');
+  // Signed out, the start introduces the site; the editor has its own address.
+  const showLanding = route.kind === 'home' && (auth.status === 'signedOut' || auth.status === 'disabled');
+  const showEditor = auth.status !== 'loading' && (userId ? editingLibrarySong : !publicScreen && !showLanding && source === 'local');
+  const draftTitle = source === 'local' && !isBlankSong(song) ? title.trim() : null;
 
   function toggleMenu(open = !menuOpen) {
     setMenuOpen(open);
@@ -567,10 +576,11 @@ function App() {
         open={menuOpen}
         onClose={() => toggleMenu(false)}
         items={[
+          ...(userId ? [] : [{ label: 'Home', active: route.kind === 'home', onSelect: () => void go({ kind: 'home' }) }]),
           {
             label: userId ? 'My songs' : 'My song',
-            active: route.kind === 'home' || route.kind === 'library' || route.kind === 'song',
-            onSelect: () => void go(userId ? { kind: 'library' } : { kind: 'home' }),
+            active: userId ? route.kind === 'home' || route.kind === 'library' || route.kind === 'song' : route.kind === 'write',
+            onSelect: () => void go(userId ? { kind: 'library' } : { kind: 'write' }),
           },
           ...(setStore && userId
             ? [{ label: 'Sets', active: route.kind === 'sets' || route.kind === 'set', onSelect: () => void go({ kind: 'sets' }) }]
@@ -583,10 +593,18 @@ function App() {
       <div className="app">
         <header className="app-header">
           <SideMenuToggle open={menuOpen} onToggle={() => toggleMenu()} />
-          <h1 title="Rehearsing for Eternity">
-            <img className="app-logo" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />
-            R4E ChordPro
-          </h1>
+          {/* The introduction has its own headline, so the name is the page's heading everywhere else. */}
+          {showLanding ? (
+            <div className="app-brand" title="Rehearsing for Eternity">
+              <img className="app-logo" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />
+              R4E ChordPro
+            </div>
+          ) : (
+            <h1 className="app-brand" title="Rehearsing for Eternity">
+              <img className="app-logo" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />
+              R4E ChordPro
+            </h1>
+          )}
           <div className="header-right">
             {auth.status === 'signedOut' && (
               <button className="secondary" onClick={() => setShowSignIn(true)}>
@@ -631,6 +649,25 @@ function App() {
         )}
 
         {!publicScreen && (auth.status === 'loading' || (songRoute && !libraryOpen)) && <p className="hint">Loading&hellip;</p>}
+
+        {showLanding && (
+          <Landing
+            draftTitle={draftTitle}
+            onStart={() => {
+              void go({ kind: 'write' });
+              window.scrollTo(0, 0);
+            }}
+            onBrowse={
+              publicStore
+                ? () => {
+                    void go({ kind: 'public', songId: null });
+                    window.scrollTo(0, 0);
+                  }
+                : null
+            }
+            onSignIn={auth.status === 'signedOut' ? () => setShowSignIn(true) : null}
+          />
+        )}
 
         {route.kind === 'sharedSet' && setStore && <SharedSetPage key={route.token} store={setStore} token={route.token} />}
 

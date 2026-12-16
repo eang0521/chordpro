@@ -15,7 +15,7 @@
 }
 
 /* Set like a chart title: bold capitals, with the R4E monogram beside it. */
-.app-header h1 {
+.app-brand {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -27,8 +27,10 @@
   margin: 0;
 }
 
-.app-header h1 {
+.app-brand {
   margin-right: auto;
+  color: inherit;
+  text-decoration: none;
 }
 
 .app-logo {
@@ -2286,4 +2288,160 @@ button.link-button.set-entry-arrangement {
   font-size: 0.8rem;
   font-weight: 400;
   text-align: left;
+}
+
+/* The introduction for visitors who aren't signed in (components/Landing.tsx). */
+.landing {
+  display: flex;
+  flex-direction: column;
+  gap: 56px;
+  margin-top: 8px;
+}
+
+.landing h2 {
+  font-size: 1.5rem;
+  margin: 0 0 6px;
+}
+
+.landing h3 {
+  font-size: 1.05rem;
+  margin: 0 0 6px;
+}
+
+.landing-hero {
+  padding: 32px 0 8px;
+  text-align: center;
+}
+
+.landing-eyebrow {
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin: 0 0 12px;
+}
+
+.landing-hero h1 {
+  font-size: clamp(2rem, 5vw, 3rem);
+  line-height: 1.1;
+  margin: 0 auto 16px;
+  max-width: 14em;
+}
+
+.landing-lede {
+  font-size: 1.15rem;
+  line-height: 1.5;
+  color: var(--text-dim);
+  max-width: 36em;
+  margin: 0 auto 28px;
+}
+
+.landing-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+button.landing-cta {
+  padding: 12px 24px;
+  font-size: 1.05rem;
+}
+
+.landing-draft {
+  margin-top: 14px;
+}
+
+.landing-section-head {
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.landing-section-head .hint {
+  max-width: 34em;
+  margin: 0 auto;
+}
+
+.landing-demo-panel {
+  padding: 16px;
+  overflow-x: auto;
+}
+
+.landing-steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 16px;
+}
+
+.landing-steps li {
+  padding: 20px;
+}
+
+.landing-steps .step-number {
+  display: flex;
+  margin-bottom: 12px;
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.landing-steps p,
+.landing-features p,
+.landing-faq p {
+  margin: 0;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.landing-features {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 28px 32px;
+}
+
+.landing-features li {
+  border-top: 2px solid var(--accent);
+  padding-top: 14px;
+}
+
+.landing-faq {
+  max-width: 44em;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.landing-faq details {
+  border-bottom: 1px solid var(--border);
+  padding: 14px 0;
+}
+
+.landing-faq summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+
+.landing-faq details p {
+  margin-top: 10px;
+}
+
+.landing-closing {
+  text-align: center;
+  padding: 36px 24px;
+}
+
+.landing-closing .hint {
+  margin: 0 0 20px;
+}
+
+.landing-footer {
+  text-align: center;
+  margin-top: -24px;
 }
