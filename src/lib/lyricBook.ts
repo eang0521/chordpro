@@ -114,7 +114,11 @@ function songGroups(song: SetSongDocument, number: number, options: LyricsTextOp
 
 /** Lays the songs out on book pages. Each song starts where the last ended, or on a new page when
  * its heading and first section don't fit; a section is never split unless it's longer than a
- * page. Returns each page's lines and the page each song starts on. */
+ * page. A song is kept within one spread (two facing pages: book pages 2 and 3, 4 and 5...), so it
+ * can be read without turning a page: one that would run over into the next spread starts at the
+ * top of that spread instead, unless it's longer than a spread anyway. Returns each page's lines
+ * and the page each song starts on. Page index 0 is book page 2, so a spread starts at an even
+ * index. */
 function paginate(songs: Group[][]): { pages: Line[][]; starts: number[] } {
   const pages: Line[][] = [[]];
   const starts: number[] = [];
@@ -134,7 +138,8 @@ function paginate(songs: Group[][]): { pages: Line[][]; starts: number[] } {
     }
   };
   const height = (lines: Line[]) => lines.reduce((sum, l) => sum + lineHeight(l), 0);
-  songs.forEach((groups, s) => {
+  const placeSong = (groups: Group[], s: number) => {
+    let start = 0;
     groups.forEach((group, g) => {
       let lines = group;
       if (g === 0 && s > 0) lines = [{ kind: 'gap', height: SONG_GAP }, ...group];
@@ -145,9 +150,29 @@ function paginate(songs: Group[][]): { pages: Line[][]; starts: number[] } {
         used = 0;
         lines = group;
       }
-      if (g === 0) starts.push(pages.length - 1);
+      if (g === 0) start = pages.length - 1;
       place(lines);
     });
+    return start;
+  };
+  const spread = (index: number) => Math.floor(index / 2);
+  songs.forEach((groups, s) => {
+    const before = { pageCount: pages.length, lastLength: pages[pages.length - 1].length, used };
+    let start = placeSong(groups, s);
+    // Already at the top of a spread's first page: moving it would gain nothing.
+    const fromTop = start >= before.pageCount || before.used === 0;
+    const atSpreadStart = fromTop && start % 2 === 0;
+    if (spread(start) !== spread(pages.length - 1) && !atSpreadStart) {
+      // It runs over into the next spread: take it back, and start it on that spread instead.
+      pages.length = before.pageCount;
+      pages[pages.length - 1].length = before.lastLength;
+      used = before.used;
+      pages.push([]);
+      if ((pages.length - 1) % 2 === 1) pages.push([]);
+      used = 0;
+      start = placeSong(groups, s);
+    }
+    starts.push(start);
   });
   return { pages, starts };
 }
