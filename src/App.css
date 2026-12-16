@@ -1911,6 +1911,16 @@ a.library-open:hover {
   gap: 8px 16px;
 }
 
+.set-lyric-book {
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border, rgba(127, 127, 127, 0.25));
+}
+
+.set-lyric-book .hint {
+  margin: 0;
+}
+
 .set-lyrics-option {
   display: inline-flex;
   align-items: center;

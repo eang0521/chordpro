@@ -368,7 +368,7 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
 
       {set.entries.length > 0 && <SetViewSwitch view={view} onChange={setView} />}
       {view === 'lyrics' ? (
-        <SetLyrics songs={charts} />
+        <SetLyrics name={set.name} songs={charts} />
       ) : (
         <SetCharts songs={inChartMode(charts, capoCharts)} printOptions={printOptions} />
       )}

@@ -40,12 +40,15 @@ function lyricLines(block: Block): string[] {
   return lines;
 }
 
-/**
- * A song's lyrics as plain text, without chords, for pasting into slide software: its sections in
- * the order they're sung, separated by blank lines. Sections with no lyrics are left out.
- */
-export function songLyricsText(blocks: BlockMap, arrangement: ArrangementEntry[], options: LyricsTextOptions): string {
-  const sections: string[] = [];
+/** One section's words as they're read: its name (when shown) and its lines, '' for a split. */
+export interface LyricSection {
+  name: string;
+  lines: string[];
+}
+
+/** A song's sections with words, in the order they're sung (each once, unless `repeats`). */
+export function lyricSections(blocks: BlockMap, arrangement: ArrangementEntry[], options: LyricsTextOptions): LyricSection[] {
+  const sections: LyricSection[] = [];
   const seen = new Set<string>();
   for (const entry of arrangement) {
     if (typeof entry !== 'string') continue; // a key change
@@ -55,10 +58,19 @@ export function songLyricsText(blocks: BlockMap, arrangement: ArrangementEntry[]
     seen.add(entry);
     const lines = lyricLines(block);
     if (lines.length === 0) continue;
-    const name = block.label.trim();
-    sections.push([...(options.sectionNames && name ? [name] : []), ...lines].join('\n'));
+    sections.push({ name: options.sectionNames ? block.label.trim() : '', lines });
   }
-  return sections.join('\n\n');
+  return sections;
+}
+
+/**
+ * A song's lyrics as plain text, without chords, for pasting into slide software: its sections in
+ * the order they're sung, separated by blank lines. Sections with no lyrics are left out.
+ */
+export function songLyricsText(blocks: BlockMap, arrangement: ArrangementEntry[], options: LyricsTextOptions): string {
+  return lyricSections(blocks, arrangement, options)
+    .map(({ name, lines }) => [...(name ? [name] : []), ...lines].join('\n'))
+    .join('\n\n');
 }
 
 /** Every song's lyrics, each under its title, for copying a whole set at once. */

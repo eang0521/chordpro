@@ -1,0 +1,245 @@
+import type { PDFFont, PDFPage } from 'pdf-lib';
+import type { SetSongDocument } from './setStore';
+import { creditLines } from './credits';
+import { lyricSections, type LyricsTextOptions } from './lyricsText';
+import { embedFonts, type PdfStyle } from './pdfDoc';
+import type { MadePdf } from '../hooks/usePdfOutput';
+
+// A book page is a half letter sheet (5.5 x 8.5in), in points; two sit side by side on a letter
+// sheet turned landscape, which is folded in half.
+const PAGE_W = 5.5 * 72;
+const PAGE_H = 8.5 * 72;
+const SHEET_W = 11 * 72;
+const SHEET_H = 8.5 * 72;
+
+const MARGIN_SIDE = 36;
+const MARGIN_TOP = 40;
+// Room at the foot for the page number.
+const MARGIN_BOTTOM = 48;
+const PAGE_NUMBER_FROM_BOTTOM = 24;
+const CONTENT_W = PAGE_W - 2 * MARGIN_SIDE;
+const CONTENT_H = PAGE_H - MARGIN_TOP - MARGIN_BOTTOM;
+
+const TITLE_SIZE = 14;
+const TITLE_LINE = 18;
+const CREDIT_SIZE = 7.5;
+const CREDIT_LINE = 9.5;
+const NAME_SIZE = 8.5;
+const NAME_LINE = 12;
+const LYRIC_SIZE = 11;
+const LYRIC_LINE = 14;
+// A wrapped line's rest starts this far in, so it reads as the same line.
+const WRAP_INDENT = 14;
+const SECTION_GAP = 7;
+const SPLIT_GAP = 7;
+const SONG_GAP = 20;
+const AFTER_HEADER = 6;
+
+/**
+ * Which book page goes where when printing a booklet of `pageCount` pages (a multiple of 4):
+ * each printed side of each sheet, in printing order (front, back, front, back...), as its
+ * [left, right] page indexes. Folded and nested, the sheets read 1, 2, 3... For 24 pages the
+ * first sheet's front is 24 and 1, its back 2 and 23; the next sheet's front 22 and 3, and so on.
+ */
+export function bookletSides(pageCount: number): [number, number][] {
+  const sides: [number, number][] = [];
+  for (let i = 0; i < pageCount / 4; i++) {
+    sides.push([pageCount - 1 - 2 * i, 2 * i]);
+    sides.push([2 * i + 1, pageCount - 2 - 2 * i]);
+  }
+  return sides;
+}
+
+/** Something to draw on a book page, `height` points tall, top down. */
+type Line =
+  | { kind: 'title'; text: string; number: number }
+  | { kind: 'credit'; text: string }
+  | { kind: 'name'; text: string }
+  | { kind: 'lyric'; text: string; indent: number }
+  | { kind: 'gap'; height: number };
+
+const lineHeight = (line: Line) =>
+  line.kind === 'title'
+    ? TITLE_LINE
+    : line.kind === 'credit'
+      ? CREDIT_LINE
+      : line.kind === 'name'
+        ? NAME_LINE
+        : line.kind === 'lyric'
+          ? LYRIC_LINE
+          : line.height;
+
+/** Words into lines no wider than `width`, the rest of a long line indented. */
+function wrap(text: string, width: number, measure: (t: string) => number): { text: string; indent: number }[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const out: { text: string; indent: number }[] = [];
+  let line = '';
+  for (const word of words) {
+    const indent = out.length ? WRAP_INDENT : 0;
+    const next = line ? `${line} ${word}` : word;
+    if (line && measure(next) > width - indent) {
+      out.push({ text: line, indent });
+      line = word;
+    } else line = next;
+  }
+  if (line) out.push({ text: line, indent: out.length ? WRAP_INDENT : 0 });
+  return out;
+}
+
+/** A run of lines kept on one page if it can be (a song's heading and first section, a section). */
+type Group = Line[];
+
+/** A song as groups: its title, number and credits with its first section, then each section. */
+function songGroups(song: SetSongDocument, number: number, options: LyricsTextOptions, fonts: Record<PdfStyle, PDFFont>, clean: (t: string) => string): Group[] {
+  const measureLyric = (t: string) => fonts[''].widthOfTextAtSize(clean(t), LYRIC_SIZE);
+  const measureCredit = (t: string) => fonts.italic.widthOfTextAtSize(clean(t), CREDIT_SIZE);
+  const header: Group = [{ kind: 'title', text: song.title.trim() || 'Untitled', number }];
+  for (const credit of creditLines(song.credits)) wrap(credit, CONTENT_W, measureCredit).forEach((l) => header.push({ kind: 'credit', text: l.text }));
+  header.push({ kind: 'gap', height: AFTER_HEADER });
+
+  const sections = lyricSections(song.blocks, song.lyricsArrangement ?? song.arrangement, options);
+  const groups: Group[] = sections.map((section, i) => {
+    const group: Group = i > 0 ? [{ kind: 'gap', height: SECTION_GAP }] : [];
+    if (section.name) group.push({ kind: 'name', text: section.name.toUpperCase() });
+    for (const text of section.lines) {
+      if (!text) group.push({ kind: 'gap', height: SPLIT_GAP });
+      else wrap(text, CONTENT_W, measureLyric).forEach((l) => group.push({ kind: 'lyric', ...l }));
+    }
+    return group;
+  });
+  if (groups.length === 0) return [[...header, { kind: 'lyric', text: '(No lyrics)', indent: 0 }]];
+  groups[0] = [...header, ...groups[0]];
+  return groups;
+}
+
+/** Lays the songs out on book pages. Each song starts where the last ended, or on a new page when
+ * its heading and first section don't fit; a section is never split unless it's longer than a
+ * page. Returns each page's lines and the page each song starts on. */
+function paginate(songs: Group[][]): { pages: Line[][]; starts: number[] } {
+  const pages: Line[][] = [[]];
+  const starts: number[] = [];
+  let used = 0;
+  const place = (lines: Line[]) => {
+    for (const line of lines) {
+      // A page never starts with a gap.
+      if (line.kind === 'gap' && used === 0) continue;
+      const h = lineHeight(line);
+      if (used + h > CONTENT_H && used > 0) {
+        pages.push([]);
+        used = 0;
+        if (line.kind === 'gap') continue;
+      }
+      pages[pages.length - 1].push(line);
+      used += h;
+    }
+  };
+  const height = (lines: Line[]) => lines.reduce((sum, l) => sum + lineHeight(l), 0);
+  songs.forEach((groups, s) => {
+    groups.forEach((group, g) => {
+      let lines = group;
+      if (g === 0 && s > 0) lines = [{ kind: 'gap', height: SONG_GAP }, ...group];
+      const fits = used + height(lines) <= CONTENT_H;
+      // Too little room left: a new page, unless it wouldn't fit on a whole page anyway.
+      if (!fits && used > 0 && height(group) <= CONTENT_H) {
+        pages.push([]);
+        used = 0;
+        lines = group;
+      }
+      if (g === 0) starts.push(pages.length - 1);
+      place(lines);
+    });
+  });
+  return { pages, starts };
+}
+
+/**
+ * A set's lyrics as a booklet to print: half-letter pages, two to each side of a letter sheet in
+ * booklet order (see bookletSides), to print double-sided (flipping on the short edge), fold and
+ * staple. The first page is the cover, with the set's name and its songs; the songs follow,
+ * numbered as in the set, each page numbered at its foot. Blank pages at the end make the count
+ * a multiple of 4. Sections and repeats as `options` (the set's lyrics view) has them.
+ */
+export async function makeLyricBook(name: string, songs: SetSongDocument[], options: LyricsTextOptions): Promise<MadePdf> {
+  const [pdfLib, { default: fontkit }] = await Promise.all([import('pdf-lib'), import('@pdf-lib/fontkit')]);
+  const { rgb } = pdfLib;
+  const title = name.trim() || 'Untitled set';
+
+  const pagesDoc = await pdfLib.PDFDocument.create();
+  pagesDoc.registerFontkit(fontkit);
+  const fonts = await embedFonts(pagesDoc, 'atkinson');
+  const supported = new Set(fonts[''].getCharacterSet());
+  const clean = (text: string) =>
+    [...text.replace(/[‘’]/g, "'").replace(/[“”]/g, '"')].map((c) => (supported.has(c.codePointAt(0)!) ? c : '?')).join('');
+  const black = rgb(0.1, 0.1, 0.1);
+  const grey = rgb(0.38, 0.38, 0.38);
+  const draw = (page: PDFPage, text: string, x: number, baseline: number, size: number, style: PdfStyle, color = black) =>
+    page.drawText(clean(text), { x, y: PAGE_H - baseline, size, font: fonts[style], color });
+  const width = (text: string, size: number, style: PdfStyle) => fonts[style].widthOfTextAtSize(clean(text), size);
+  const baselineIn = (top: number, h: number, size: number) => top + (h - size) / 2 + size * 0.8;
+
+  const laidOut = paginate(songs.map((song, i) => songGroups(song, i + 1, options, fonts, clean)));
+  // The cover comes first, so the songs' pages are numbered from 2.
+  const pageCount = 1 + laidOut.pages.length;
+  const padded = Math.ceil(pageCount / 4) * 4;
+
+  // The cover: the set's name, and its songs with the page each starts on.
+  const cover = pagesDoc.addPage([PAGE_W, PAGE_H]);
+  let top = PAGE_H * 0.2;
+  const nameSize = Math.min(24, (CONTENT_W / Math.max(1, width(title, 24, 'bold'))) * 24);
+  draw(cover, title, (PAGE_W - width(title, nameSize, 'bold')) / 2, baselineIn(top, nameSize * 1.3, nameSize), nameSize, 'bold');
+  top += nameSize * 1.3 + 28;
+  const rowH = Math.min(17, (PAGE_H - MARGIN_BOTTOM - top) / Math.max(1, songs.length));
+  const rowSize = Math.min(11, rowH * 0.7);
+  songs.forEach((song, i) => {
+    const page = String(laidOut.starts[i] + 2);
+    const pageX = PAGE_W - MARGIN_SIDE - width(page, rowSize, '');
+    let label = `${i + 1}. ${song.title.trim() || 'Untitled'}`;
+    while (label.length > 4 && width(label, rowSize, '') > pageX - MARGIN_SIDE - 16) label = `${label.slice(0, -2)}…`;
+    const baseline = baselineIn(top, rowH, rowSize);
+    draw(cover, label, MARGIN_SIDE, baseline, rowSize, '');
+    // Dots from the title to its page number.
+    const dotsFrom = MARGIN_SIDE + width(label, rowSize, '') + 6;
+    const dotsTo = pageX - 6;
+    let dots = '.';
+    while (width(`${dots} .`, rowSize, '') <= dotsTo - dotsFrom) dots += ' .';
+    if (width(dots, rowSize, '') <= dotsTo - dotsFrom) draw(cover, dots, dotsTo - width(dots, rowSize, ''), baseline, rowSize, '', grey);
+    draw(cover, page, pageX, baseline, rowSize, '');
+    top += rowH;
+  });
+
+  laidOut.pages.forEach((lines, p) => {
+    const page = pagesDoc.addPage([PAGE_W, PAGE_H]);
+    let y = MARGIN_TOP;
+    for (const line of lines) {
+      const h = lineHeight(line);
+      if (line.kind === 'title') {
+        const text = `${line.number}. ${line.text}`;
+        draw(page, text, MARGIN_SIDE, baselineIn(y, h, TITLE_SIZE), TITLE_SIZE, 'bold');
+      } else if (line.kind === 'credit') {
+        draw(page, line.text, MARGIN_SIDE, baselineIn(y, h, CREDIT_SIZE), CREDIT_SIZE, 'italic', grey);
+      } else if (line.kind === 'name') {
+        draw(page, line.text, MARGIN_SIDE, baselineIn(y, h, NAME_SIZE), NAME_SIZE, 'bold', grey);
+      } else if (line.kind === 'lyric') {
+        draw(page, line.text, MARGIN_SIDE + line.indent, baselineIn(y, h, LYRIC_SIZE), LYRIC_SIZE, '');
+      }
+      y += h;
+    }
+    const number = String(p + 2);
+    draw(page, number, (PAGE_W - width(number, 9, '')) / 2, PAGE_H - PAGE_NUMBER_FROM_BOTTOM, 9, '', grey);
+  });
+
+  // Two book pages to each side of each sheet, in booklet order.
+  const out = await pdfLib.PDFDocument.create();
+  out.setTitle(`${title}: lyrics`);
+  // Saved first: subset fonts are only finished when the document is saved (see twoUp in pdfDoc).
+  const embedded = await out.embedPdf(await pagesDoc.save(), pagesDoc.getPageIndices());
+  // The pages past the last song (to make a multiple of 4) are left blank.
+  for (const [left, right] of bookletSides(padded)) {
+    const side = out.addPage([SHEET_W, SHEET_H]);
+    if (embedded[left]) side.drawPage(embedded[left], { x: 0, y: 0 });
+    if (embedded[right]) side.drawPage(embedded[right], { x: SHEET_W / 2, y: 0 });
+  }
+  const bytes = await out.save();
+  const safe = title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim() || 'Untitled set';
+  return { blob: new Blob([bytes as BlobPart], { type: 'application/pdf' }), filename: `${safe} - lyric book.pdf` };
+}

@@ -136,7 +136,7 @@ export function SharedSetPage({ store, token }: Props) {
       />
       {set.songs.length > 0 && <SetViewSwitch view={view} onChange={setView} />}
       {view === 'lyrics' ? (
-        <SetLyrics songs={set.songs} />
+        <SetLyrics name={set.name} songs={set.songs} />
       ) : (
         <SetCharts songs={inChartMode(set.songs, capoCharts)} printOptions={printOptions} />
       )}

@@ -58,9 +58,9 @@ export interface PdfSong {
   printOptions?: PrintOptions;
 }
 
-type PdfStyle = '' | 'bold' | 'italic';
-type PdfLib = typeof import('pdf-lib');
-type PdfDocument = Awaited<ReturnType<PdfLib['PDFDocument']['create']>>;
+export type PdfStyle = '' | 'bold' | 'italic';
+export type PdfLib = typeof import('pdf-lib');
+export type PdfDocument = Awaited<ReturnType<PdfLib['PDFDocument']['create']>>;
 
 /**
  * Builds a downloadable PDF chord chart with the same page size, margins, type sizes and line
@@ -176,7 +176,7 @@ async function twoUp(pdfLib: PdfLib, halves: PdfDocument, pageCounts: number[], 
   return out;
 }
 
-async function embedFonts(doc: PdfDocument, fontId: string): Promise<Record<PdfStyle, PDFFont>> {
+export async function embedFonts(doc: PdfDocument, fontId: string): Promise<Record<PdfStyle, PDFFont>> {
   const option = getChordFontOption(fontId);
   const files = option.files;
   const sources = files
