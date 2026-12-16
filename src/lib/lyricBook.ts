@@ -28,6 +28,8 @@ const NAME_SIZE = 8.5;
 const NAME_LINE = 12;
 const LYRIC_SIZE = 11;
 const LYRIC_LINE = 14;
+// Labels beside the lyrics (see Fit): the lyrics start this far in, the label in the space.
+const LABEL_COLUMN = 24;
 // A wrapped line's rest starts this far in, so it reads as the same line.
 const WRAP_INDENT = 14;
 const SECTION_GAP = 7;
@@ -55,7 +57,7 @@ type Line =
   | { kind: 'title'; text: string; number: number }
   | { kind: 'credit'; text: string }
   | { kind: 'name'; text: string }
-  | { kind: 'lyric'; text: string; indent: number }
+  | { kind: 'lyric'; text: string; indent: number; size: number; height: number; label?: string }
   | { kind: 'gap'; height: number };
 
 const lineHeight = (line: Line) =>
@@ -65,9 +67,7 @@ const lineHeight = (line: Line) =>
       ? CREDIT_LINE
       : line.kind === 'name'
         ? NAME_LINE
-        : line.kind === 'lyric'
-          ? LYRIC_LINE
-          : line.height;
+        : line.height;
 
 /** Words into lines no wider than `width`, the rest of a long line indented. */
 function wrap(text: string, width: number, measure: (t: string) => number): { text: string; indent: number }[] {
@@ -89,27 +89,138 @@ function wrap(text: string, width: number, measure: (t: string) => number): { te
 /** A run of lines kept on one page if it can be (a song's heading and first section, a section). */
 type Group = Line[];
 
+/**
+ * How tightly a song is set, to fit it on one page if it can be (see fitSong). Each step is
+ * tried only when the ones before it aren't enough, least noticeable first.
+ */
+interface Fit {
+  /** Less space between lines and sections. */
+  tight: boolean;
+  /** How many pairs of lines are joined into one ("…Calvary, He declares…"), shortest first. */
+  joins: number;
+  /** Each section's name as a short label beside its first line ("V1", "C") instead of a line
+   * of its own. */
+  labels: boolean;
+  /** Slightly smaller lyrics. */
+  small: boolean;
+}
+
+const AS_WRITTEN: Fit = { tight: false, joins: 0, labels: false, small: false };
+
+/** A section name as a short label: "Verse 1" → "V1", "Chorus" → "C", "Pre-Chorus 2" → "PC2". */
+export function shortLabel(name: string): string {
+  return name
+    .split(/[\s-]+/)
+    .filter(Boolean)
+    .map((word) => (/^\d+$/.test(word) ? word : word[0].toUpperCase()))
+    .join('');
+}
+
+/** Two lines as one: the first keeps its own punctuation, or gets a comma. */
+export function joinLines(first: string, second: string): string {
+  return /[,.;:!?…—–-]$/.test(first.trim()) ? `${first.trim()} ${second.trim()}` : `${first.trim()}, ${second.trim()}`;
+}
+
+/** The pairs of lines that could be joined: within a section, lines 1 and 2, 3 and 4 and so on
+ * (counting again after a blank line), where the joined line fits across the page; shortest
+ * first. */
+function joinable(sections: { lines: string[] }[], fits: (text: string) => boolean): { section: number; line: number; width: number }[] {
+  const pairs: { section: number; line: number; width: number; text: string }[] = [];
+  sections.forEach((section, s) => {
+    let run = 0;
+    section.lines.forEach((text, i) => {
+      if (!text) {
+        run = 0;
+        return;
+      }
+      if (run % 2 === 1 && section.lines[i - 1]) {
+        const joined = joinLines(section.lines[i - 1], text);
+        if (fits(joined)) pairs.push({ section: s, line: i - 1, width: joined.length, text: joined });
+      }
+      run++;
+    });
+  });
+  return pairs.sort((a, b) => a.width - b.width);
+}
+
 /** A song as groups: its title, number and credits with its first section, then each section. */
-function songGroups(song: SetSongDocument, number: number, options: LyricsTextOptions, fonts: Record<PdfStyle, PDFFont>, clean: (t: string) => string): Group[] {
-  const measureLyric = (t: string) => fonts[''].widthOfTextAtSize(clean(t), LYRIC_SIZE);
+function songGroups(
+  song: SetSongDocument,
+  number: number,
+  options: LyricsTextOptions,
+  fonts: Record<PdfStyle, PDFFont>,
+  clean: (t: string) => string,
+  fit: Fit = AS_WRITTEN,
+): { groups: Group[]; joinable: number } {
+  const size = fit.small ? LYRIC_SIZE - 1 : LYRIC_SIZE;
+  const height = fit.small ? 12.5 : fit.tight ? 13 : LYRIC_LINE;
+  const sectionGap = fit.tight ? 4 : SECTION_GAP;
+  const splitGap = fit.tight ? 4 : SPLIT_GAP;
+  const measureLyric = (t: string) => fonts[''].widthOfTextAtSize(clean(t), size);
   const measureCredit = (t: string) => fonts.italic.widthOfTextAtSize(clean(t), CREDIT_SIZE);
   const header: Group = [{ kind: 'title', text: song.title.trim() || 'Untitled', number }];
   for (const credit of creditLines(song.credits)) wrap(credit, CONTENT_W, measureCredit).forEach((l) => header.push({ kind: 'credit', text: l.text }));
-  header.push({ kind: 'gap', height: AFTER_HEADER });
+  header.push({ kind: 'gap', height: fit.tight ? 3 : AFTER_HEADER });
 
   const sections = lyricSections(song.blocks, song.lyricsArrangement ?? song.arrangement, options);
-  const groups: Group[] = sections.map((section, i) => {
-    const group: Group = i > 0 ? [{ kind: 'gap', height: SECTION_GAP }] : [];
-    if (section.name) group.push({ kind: 'name', text: section.name.toUpperCase() });
-    for (const text of section.lines) {
-      if (!text) group.push({ kind: 'gap', height: SPLIT_GAP });
-      else wrap(text, CONTENT_W, measureLyric).forEach((l) => group.push({ kind: 'lyric', ...l }));
+  const labels = fit.labels && sections.some((s) => s.name);
+  const lyricLeft = labels ? LABEL_COLUMN : 0;
+  const lyricWidth = CONTENT_W - lyricLeft;
+  const pairs = joinable(sections, (t) => measureLyric(t) <= lyricWidth);
+  const joined = new Map<string, string>();
+  for (const pair of pairs.slice(0, fit.joins)) joined.set(`${pair.section}:${pair.line}`, joinLines(sections[pair.section].lines[pair.line], sections[pair.section].lines[pair.line + 1]));
+
+  const groups: Group[] = sections.map((section, s) => {
+    const group: Group = s > 0 ? [{ kind: 'gap', height: sectionGap }] : [];
+    if (section.name && !labels) group.push({ kind: 'name', text: section.name.toUpperCase() });
+    let label = labels && section.name ? shortLabel(section.name) : undefined;
+    for (let i = 0; i < section.lines.length; i++) {
+      let text = section.lines[i];
+      const pair = joined.get(`${s}:${i}`);
+      if (pair) {
+        text = pair;
+        i++;
+      }
+      if (!text) {
+        group.push({ kind: 'gap', height: splitGap });
+        continue;
+      }
+      wrap(text, lyricWidth, measureLyric).forEach((l) => {
+        group.push({ kind: 'lyric', text: l.text, indent: lyricLeft + l.indent, size, height, label });
+        label = undefined;
+      });
     }
     return group;
   });
-  if (groups.length === 0) return [[...header, { kind: 'lyric', text: '(No lyrics)', indent: 0 }]];
+  if (groups.length === 0) return { groups: [[...header, { kind: 'lyric', text: '(No lyrics)', indent: 0, size, height }]], joinable: 0 };
   groups[0] = [...header, ...groups[0]];
-  return groups;
+  return { groups, joinable: pairs.length };
+}
+
+const groupsHeight = (groups: Group[]) => groups.reduce((sum, g) => sum + g.reduce((h, l) => h + lineHeight(l), 0), 0);
+
+/**
+ * A song set to fit on one page if it can be: as written if it fits; otherwise with tighter
+ * spacing, then also joining pairs of short lines (as few as it takes), then also with short
+ * section labels beside the lyrics, then also slightly smaller lyrics. A song that won't fit
+ * even so is set as written (and runs on to the facing page).
+ */
+function fitSong(make: (fit: Fit) => { groups: Group[]; joinable: number }): Group[] {
+  const asWritten = make(AS_WRITTEN);
+  if (groupsHeight(asWritten.groups) <= CONTENT_H) return asWritten.groups;
+  const steps: Omit<Fit, 'joins'>[] = [
+    { tight: true, labels: false, small: false },
+    { tight: true, labels: true, small: false },
+    { tight: true, labels: true, small: true },
+  ];
+  for (const step of steps) {
+    const pairs = make({ ...step, joins: 0 }).joinable;
+    for (let joins = 0; joins <= pairs; joins++) {
+      const tried = make({ ...step, joins }).groups;
+      if (groupsHeight(tried) <= CONTENT_H) return tried;
+    }
+  }
+  return asWritten.groups;
 }
 
 /** Lays the songs out on book pages. Each song starts where the last ended, or on a new page when
@@ -202,7 +313,7 @@ export async function makeLyricBook(name: string, songs: SetSongDocument[], opti
   const width = (text: string, size: number, style: PdfStyle) => fonts[style].widthOfTextAtSize(clean(text), size);
   const baselineIn = (top: number, h: number, size: number) => top + (h - size) / 2 + size * 0.8;
 
-  const laidOut = paginate(songs.map((song, i) => songGroups(song, i + 1, options, fonts, clean)));
+  const laidOut = paginate(songs.map((song, i) => fitSong((fit) => songGroups(song, i + 1, options, fonts, clean, fit))));
   // The cover comes first, so the songs' pages are numbered from 2.
   const pageCount = 1 + laidOut.pages.length;
   const padded = Math.ceil(pageCount / 4) * 4;
@@ -245,7 +356,8 @@ export async function makeLyricBook(name: string, songs: SetSongDocument[], opti
       } else if (line.kind === 'name') {
         draw(page, line.text, MARGIN_SIDE, baselineIn(y, h, NAME_SIZE), NAME_SIZE, 'bold', grey);
       } else if (line.kind === 'lyric') {
-        draw(page, line.text, MARGIN_SIDE + line.indent, baselineIn(y, h, LYRIC_SIZE), LYRIC_SIZE, '');
+        if (line.label) draw(page, line.label, MARGIN_SIDE, baselineIn(y, h, line.size), Math.min(NAME_SIZE + 0.5, line.size), 'bold', grey);
+        draw(page, line.text, MARGIN_SIDE + line.indent, baselineIn(y, h, line.size), line.size, '');
       }
       y += h;
     }
