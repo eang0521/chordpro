@@ -23,16 +23,16 @@ export type SetSongDocument = SongDocument & {
   /** Every section as the set plays it, repeats included, for the lyrics: `arrangement` leaves
    * repeated choruses and turns off the chart unless they're written out each time. */
   lyricsArrangement?: ArrangementEntry[];
+  /** Whether the set's charts write each chorus and turn once (the lyric book follows them). */
+  chorusOnce?: boolean;
 };
 
 /** The song as the set entry plays it: its key, capo and arrangement. */
 export function asPlayedInSet(doc: SongDocument, entry: Omit<SetEntry, 'songId'>): SetSongDocument {
-  const { blocks, arrangement } = playedInSet(doc.blocks, doc.arrangement, {
-    arrangement: entry.arrangement,
-    chorusOnce: entry.chorusOnce ?? !doc.printOptions.repeatAll,
-  });
+  const chorusOnce = entry.chorusOnce ?? !doc.printOptions.repeatAll;
+  const { blocks, arrangement } = playedInSet(doc.blocks, doc.arrangement, { arrangement: entry.arrangement, chorusOnce });
   const lyricsArrangement = playedInSet(doc.blocks, doc.arrangement, { arrangement: entry.arrangement }).arrangement;
-  return { ...doc, key: keyLike(doc.key, entry.key), capo: entry.capo, blocks, arrangement, lyricsArrangement };
+  return { ...doc, key: keyLike(doc.key, entry.key), capo: entry.capo, blocks, arrangement, lyricsArrangement, chorusOnce };
 }
 
 /** A set's songs as they're shown and printed: with their capos for capo charts, or every song

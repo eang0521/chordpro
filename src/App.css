@@ -1903,7 +1903,6 @@ a.library-open:hover {
 /* Chord charts or lyrics only, under a set's songs. */
 .set-view-switch {
   display: flex;
-  margin: 16px 0 8px;
 }
 
 .set-lyrics-header {
@@ -1913,14 +1912,9 @@ a.library-open:hover {
   gap: 8px 16px;
 }
 
-.set-lyric-book {
-  margin-top: 0.5rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid var(--border, rgba(127, 127, 127, 0.25));
-}
-
-.set-lyric-book .hint {
+.set-print-format {
   margin: 0;
+  max-width: 22rem;
 }
 
 .set-lyrics-option {

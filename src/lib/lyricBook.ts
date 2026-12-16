@@ -1,7 +1,13 @@
 import type { PDFFont, PDFPage } from 'pdf-lib';
 import type { SetSongDocument } from './setStore';
 import { creditLines } from './credits';
-import { lyricSections, type LyricsTextOptions } from './lyricsText';
+import { lyricSections } from './lyricsText';
+
+/** What the lyric book takes from the set's lyrics options. */
+export interface LyricBookOptions {
+  /** Each section's name before it (or beside it, when a song is squeezed to fit). */
+  sectionNames: boolean;
+}
 import { embedFonts, type PdfDocument, type PdfLib, type PdfStyle } from './pdfDoc';
 import type { MadePdf } from '../hooks/usePdfOutput';
 import { bookContents, DEFAULT_BOOK_OPTIONS, inBookOrder, type BookOptions } from './bookOptions';
@@ -150,7 +156,7 @@ function joinable(sections: { lines: string[] }[], fits: (text: string) => boole
 function songGroups(
   song: SetSongDocument,
   number: number,
-  options: LyricsTextOptions,
+  options: LyricBookOptions,
   fonts: Record<PdfStyle, PDFFont>,
   clean: (t: string) => string,
   fit: Fit = AS_WRITTEN,
@@ -165,7 +171,9 @@ function songGroups(
   for (const credit of creditLines(song.credits)) wrap(credit, CONTENT_W, measureCredit).forEach((l) => header.push({ kind: 'credit', text: l.text }));
   header.push({ kind: 'gap', height: fit.tight ? 3 : AFTER_HEADER });
 
-  const sections = lyricSections(song.blocks, song.lyricsArrangement ?? song.arrangement, options);
+  // As the set's charts play it: each chorus and turn once (and any section once) unless the
+  // charts write them out every time, to save paper.
+  const sections = lyricSections(song.blocks, song.arrangement, { sectionNames: options.sectionNames, repeats: song.chorusOnce === false });
   const labels = fit.labels && sections.some((s) => s.name);
   const lyricLeft = labels ? LABEL_COLUMN : 0;
   const lyricWidth = CONTENT_W - lyricLeft;
@@ -393,13 +401,13 @@ export async function bookletPdf(
  * A set's lyrics as a booklet to print: half-letter pages, two to each side of a letter sheet in
  * booklet order (see bookletSides), to print double-sided (flipping on the short edge), fold and
  * staple. The cover and contents come first (see bookFront); then the songs, numbered in the
- * book's order (see BookOptions). The pages themselves aren't numbered. Sections and repeats as
- * `options` (the set's lyrics view) has them.
+ * book's order (see BookOptions). The pages themselves aren't numbered. Choruses and turns are
+ * written once unless the set's charts write them out every time.
  */
 export async function makeLyricBook(
   name: string,
   setSongs: SetSongDocument[],
-  options: LyricsTextOptions,
+  options: LyricBookOptions,
   book: BookOptions = DEFAULT_BOOK_OPTIONS,
 ): Promise<MadePdf> {
   const songs = inBookOrder(setSongs, book);

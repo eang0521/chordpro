@@ -3,12 +3,14 @@ import { inChartMode } from '../lib/setStore';
 import type { PrintOptions } from '../lib/pageLayout';
 import { makeSetPdf } from '../lib/setPdf';
 import { usePdfOutput } from '../hooks/usePdfOutput';
+import type { SetView } from '../hooks/useSetView';
+import { useBookOptions } from '../hooks/useBookOptions';
+import { useLyricsOptions } from '../hooks/useLyricsOptions';
 import { CapoChartsSwitch } from './CapoControls';
-import { PrintOptionsControls } from './PrintOptionsControls';
 import { PdfButtons } from './PdfButtons';
 import { MenuPanel } from './RowMenu';
 import { BookOptionsControls } from './BookOptionsControls';
-import { useBookOptions } from '../hooks/useBookOptions';
+import { SetViewSwitch } from './SetLyrics';
 
 interface Props {
   /** The set's name, for the PDF's title and file name. */
@@ -17,6 +19,9 @@ interface Props {
   loadSongs: () => Promise<SetSongDocument[]>;
   /** Nothing to print yet. */
   empty: boolean;
+  /** Chord charts or lyrics: what's shown below, and what Print and Download PDF make. */
+  view: SetView;
+  onViewChange: (view: SetView) => void;
   /** Standard charts, or each song with its capo. Also what the charts below show. */
   capoCharts: boolean;
   onCapoChartsChange: (capoCharts: boolean) => void;
@@ -28,35 +33,93 @@ interface Props {
   repeatsOnce?: { value: boolean | 'mixed'; onChange: (on: boolean) => void };
 }
 
+/** How a set's chord charts print: one choice standing for the sheet and how it's put together. */
+type ChartFormat = 'letter' | 'letter-double' | 'half' | 'half-two-up' | 'booklet';
+
+function formatOf(o: PrintOptions): ChartFormat {
+  if (o.paper === 'letter') return o.doubleSided ? 'letter-double' : 'letter';
+  if (o.booklet) return 'booklet';
+  return o.twoUp ? 'half-two-up' : 'half';
+}
+
+function withFormat(o: PrintOptions, format: ChartFormat): PrintOptions {
+  const half = format === 'half' || format === 'half-two-up' || format === 'booklet';
+  return {
+    ...o,
+    paper: half ? 'half' : 'letter',
+    doubleSided: format === 'letter-double',
+    twoUp: format === 'half-two-up',
+    booklet: format === 'booklet',
+  };
+}
+
 /**
- * How a set prints, and printing it: the chart type and sheet, then Print (straight to the
- * printer) or Download PDF (the same PDF, as a file). The same on a set being edited and on one
- * opened from its share link.
+ * A set's printing, for its chord charts and its lyrics alike: which to show and print, Print and
+ * Download PDF, and one Layout menu for both. Lyrics print as a folded lyric book; charts on full
+ * or half sheets, or as a folded booklet. The same on a set being edited and on a shared link.
  */
-export function SetPrintPanel({ name, loadSongs, empty, capoCharts, onCapoChartsChange, printOptions, onPrintOptionsChange, repeatsOnce }: Props) {
+export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capoCharts, onCapoChartsChange, printOptions, onPrintOptionsChange, repeatsOnce }: Props) {
   const [bookOptions, setBookOptions] = useBookOptions();
-  const output = usePdfOutput(async () => makeSetPdf(name, inChartMode(await loadSongs(), capoCharts), printOptions, bookOptions));
+  const [lyricsOptions] = useLyricsOptions();
+  const lyrics = view === 'lyrics';
+  const output = usePdfOutput(async () => {
+    if (lyrics) {
+      const { makeLyricBook } = await import('../lib/lyricBook');
+      return makeLyricBook(name, await loadSongs(), { sectionNames: lyricsOptions.sectionNames }, bookOptions);
+    }
+    return makeSetPdf(name, inChartMode(await loadSongs(), capoCharts), printOptions, bookOptions);
+  });
+  const format = formatOf(printOptions);
+  const booklet = lyrics || format === 'booklet';
+  const check = (label: string, title: string, checked: boolean, onChange: (on: boolean) => void) => (
+    <label className="chart-line-spacing chart-check" title={title}>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>{label}</span>
+    </label>
+  );
 
   return (
     <section className="panel set-print" aria-label="Print">
-      {/* The same as a song's chart toolbar: what kind of chart, printing, and the sheet in Layout. */}
       <div className="set-print-options">
-        <CapoChartsSwitch capoCharts={capoCharts} onChange={onCapoChartsChange} />
+        <SetViewSwitch view={view} onChange={onViewChange} />
+        {!lyrics && <CapoChartsSwitch capoCharts={capoCharts} onChange={onCapoChartsChange} />}
         <PdfButtons output={output} disabled={empty} />
         <MenuPanel text="Layout" label="Paper and printing">
-          {repeatsOnce && (
-            <label className="chart-line-spacing chart-check" title="Every song: each chorus and turn written out every time. Off: only the first time">
-              <input
-                type="checkbox"
-                checked={repeatsOnce.value === false}
-                ref={(el) => void (el && (el.indeterminate = repeatsOnce.value === 'mixed'))}
-                onChange={(e) => repeatsOnce.onChange(!e.target.checked)}
-              />
-              <span>Repeat choruses and turns</span>
-            </label>
+          {lyrics ? (
+            <span className="hint set-print-format">Folded booklet (half pages)</span>
+          ) : (
+            <select
+              className="chart-font-select"
+              aria-label="Format"
+              title="The sheet the charts print on, and how they're put together"
+              value={format}
+              onChange={(e) => onPrintOptionsChange(withFormat(printOptions, e.target.value as ChartFormat))}
+            >
+              <option value="letter">Full sheets</option>
+              <option value="letter-double">Full sheets, double-sided</option>
+              <option value="half">Half sheets</option>
+              <option value="half-two-up">Half sheets, 2 per page</option>
+              <option value="booklet">Folded booklet</option>
+            </select>
           )}
-          <PrintOptionsControls value={printOptions} onChange={onPrintOptionsChange} showFit={false} showDoubleSided showBooklet showRepeatsOnce={false} />
-          {printOptions.paper === 'half' && printOptions.booklet && <BookOptionsControls value={bookOptions} onChange={setBookOptions} />}
+          {booklet && <BookOptionsControls value={bookOptions} onChange={setBookOptions} />}
+          {repeatsOnce && (
+            <label className="chart-line-spacing chart-check" title="Every song: each chorus and turn written out every time. Off: only the first time, to save paper">
+                <input
+                  type="checkbox"
+                  checked={repeatsOnce.value === false}
+                  ref={(el) => void (el && (el.indeterminate = repeatsOnce.value === 'mixed'))}
+                  onChange={(e) => repeatsOnce.onChange(!e.target.checked)}
+                />
+                <span>Repeat choruses and turns</span>
+              </label>
+          )}
+          {!lyrics &&
+            printOptions.paper === 'half' &&
+            check('Chords on first verse only', 'Later verses print just their lyrics, to save room', printOptions.collapseVerseChords, (on) =>
+              onPrintOptionsChange({ ...printOptions, collapseVerseChords: on }),
+            )}
+          {booklet && <p className="hint set-print-format">Print double-sided, flipping on the short edge, then fold the stack in half and staple.</p>}
         </MenuPanel>
       </div>
       {output.error && <p className="hint library-error">{output.error}</p>}

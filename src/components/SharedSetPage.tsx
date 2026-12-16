@@ -5,7 +5,7 @@ import { inChartMode } from '../lib/setStore';
 import { songKeysOf } from '../lib/chordChart';
 import { SongSheet } from './SongSheet';
 import { SetCharts } from './SetCharts';
-import { SetLyrics, SetViewSwitch } from './SetLyrics';
+import { SetLyrics } from './SetLyrics';
 import { useSetView } from '../hooks/useSetView';
 import { CapoSelect } from './CapoControls';
 import { SetPrintPanel } from './SetPrintPanel';
@@ -131,12 +131,13 @@ export function SharedSetPage({ store, token }: Props) {
         empty={set.songs.length === 0}
         capoCharts={capoCharts}
         onCapoChartsChange={setCapoCharts}
+        view={view}
+        onViewChange={setView}
         printOptions={printOptions}
         onPrintOptionsChange={setPrintOptions}
       />
-      {set.songs.length > 0 && <SetViewSwitch view={view} onChange={setView} />}
       {view === 'lyrics' ? (
-        <SetLyrics name={set.name} songs={set.songs} />
+        <SetLyrics songs={set.songs} />
       ) : (
         <SetCharts songs={inChartMode(set.songs, capoCharts)} printOptions={printOptions} />
       )}

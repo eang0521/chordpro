@@ -8,7 +8,7 @@ import { songKeysOf } from '../lib/chordChart';
 import { makeId } from '../lib/id';
 import { useAutosave } from '../hooks/useAutosave';
 import { SetCharts } from './SetCharts';
-import { SetLyrics, SetViewSwitch } from './SetLyrics';
+import { SetLyrics } from './SetLyrics';
 import { useSetView } from '../hooks/useSetView';
 import { CapoSelect } from './CapoControls';
 import { SetPrintPanel } from './SetPrintPanel';
@@ -350,6 +350,8 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
         empty={set.entries.length === 0}
         capoCharts={capoCharts}
         onCapoChartsChange={setCapoCharts}
+        view={view}
+        onViewChange={setView}
         printOptions={printOptions}
         onPrintOptionsChange={setPrintOptions}
         repeatsOnce={
@@ -366,9 +368,8 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
         }
       />
 
-      {set.entries.length > 0 && <SetViewSwitch view={view} onChange={setView} />}
       {view === 'lyrics' ? (
-        <SetLyrics name={set.name} songs={charts} />
+        <SetLyrics songs={charts} />
       ) : (
         <SetCharts songs={inChartMode(charts, capoCharts)} printOptions={printOptions} />
       )}
