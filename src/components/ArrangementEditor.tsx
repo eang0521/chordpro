@@ -123,6 +123,11 @@ export function ArrangementEditor({ blocks, arrangement, songKey, onChange, onCl
     setSelected(to);
   }
 
+  // The song keeps at least one section (a key change on its own plays nothing).
+  function canRemove(at: number): boolean {
+    return isKeyChange(arrangement[at]) || sectionCount > 1;
+  }
+
   function remove(at: number) {
     const entry = arrangement[at];
     if (!set && typeof entry === 'string' && occurrences.get(entry) === 1 && blocks[entry]?.syllables.some((s) => s.text.trim())) {
@@ -199,7 +204,12 @@ export function ArrangementEditor({ blocks, arrangement, songKey, onChange, onCl
       setTimeout(() => (justDragged.current = false), 0);
       setDrag(null);
       const at = current?.insertAt;
-      if (cancelled || at == null) return;
+      if (cancelled) return;
+      // A chip dragged off the song is taken out of it.
+      if (at == null) {
+        if (source.kind === 'seq' && canRemove(source.index)) remove(source.index);
+        return;
+      }
       if (source.kind === 'seq') moveTo(source.index, at);
       else dropFromTray(source.make, at);
     };
@@ -279,6 +289,8 @@ export function ArrangementEditor({ blocks, arrangement, songKey, onChange, onCl
   });
   if (drag?.insertAt === arrangement.length) chips.push(<li key="drop" className="arr-drop-marker" aria-hidden />);
 
+  // A chip from the song, dragged away from it: letting go removes it.
+  const removing = drag?.source.kind === 'seq' && drag.insertAt === null && canRemove(drag.source.index);
   const selectedBlock = selectedEntry !== undefined && !isKeyChange(selectedEntry) ? blocks[selectedEntry] : undefined;
   const linked = selectedBlock ? (occurrences.get(selectedBlock.id) ?? 0) > 1 : false;
 
@@ -294,7 +306,7 @@ export function ArrangementEditor({ blocks, arrangement, songKey, onChange, onCl
             {set.songTitle.trim() || 'Untitled'}: {set.custom ? 'this set’s own order. The song itself doesn’t change.' : 'the song’s own order. Change it here for this set only.'}
           </p>
         )}
-        <p className="hint">Drag the sections into the order they’re played. Drag one in from below (or tap it) to play it again. Tap a section for more.</p>
+        <p className="hint">Drag the sections into the order they’re played, or drag one away to remove it. Drag one in from below (or tap it) to play it again. Tap a section for more.</p>
 
         <ol className="arr-seq" ref={seqRef} aria-label="Sections in the order they're played">
           {chips}
@@ -398,7 +410,7 @@ export function ArrangementEditor({ blocks, arrangement, songKey, onChange, onCl
                   Key change before
                 </button>
               )}
-              <button className="secondary danger" disabled={!!selectedBlock && sectionCount <= 1} onClick={() => remove(selected)}>
+              <button className="secondary danger" disabled={!canRemove(selected)} onClick={() => remove(selected)}>
                 Remove
               </button>
             </div>
@@ -467,8 +479,8 @@ export function ArrangementEditor({ blocks, arrangement, songKey, onChange, onCl
         )}
 
         {drag && (
-          <div className="arr-ghost" style={{ left: drag.x, top: drag.y }} aria-hidden>
-            {drag.label}
+          <div className={`arr-ghost ${removing ? 'arr-ghost-remove' : ''}`} style={{ left: drag.x, top: drag.y }} aria-hidden>
+            {removing ? `Remove ${drag.label}` : drag.label}
           </div>
         )}
       </div>

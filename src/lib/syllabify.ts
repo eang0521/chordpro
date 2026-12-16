@@ -40,6 +40,9 @@ const FORE_STEMS = new Set([
   'ground', 'hand', 'warn', 'warned', 'word', 'thought', 'ordained',
 ]);
 
+// Words that begin with a silent "k": know, knew, knee, kneel, knelt, knight, knit, knock, knot.
+const KN_STEM_RE = /kn(?:ow|ew|ee|el|ight|it|ock|ot)/;
+
 // A small closed set of words where "-ed" keeps its own syllable as an adjective (naked,
 // wicked, ...) even though the general silent-"-ed" rule below would otherwise drop it —
 // there's essentially no common verb reading of these to conflict with.
@@ -179,6 +182,13 @@ export function syllabifyCore(core: string): string[] {
   if (ghteous > 0) return [...syllabifyCore(core.slice(0, ghteous + 3)), ...syllabifyCore(core.slice(ghteous + 3))];
 
   if (lower.startsWith('fore') && FORE_STEMS.has(lower.slice(4))) return [core.slice(0, 4), ...syllabifyCore(core.slice(4))];
+
+  // A silent-k word inside a longer one starts its own syllable (un-known, ac-knowl-edge,
+  // un-knit). Only before these stems: "kn" elsewhere splits (weak-ness, dark-ness).
+  const kn = KN_STEM_RE.exec(lower);
+  if (kn && kn.index > 0 && /[aeiouy]/.test(lower.slice(0, kn.index))) {
+    return [...syllabifyCore(core.slice(0, kn.index)), ...syllabifyCore(core.slice(kn.index))];
+  }
 
   for (const prefix of NOT_PREFIXED.has(lower) ? [] : SEPARABLE_PREFIXES) {
     if (lower.length <= prefix.length || !lower.startsWith(prefix)) continue;

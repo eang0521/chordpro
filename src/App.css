@@ -2195,6 +2195,11 @@ button.arr-chip-add {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
 }
 
+.arr-ghost-remove {
+  border-color: var(--danger, #c0392b);
+  color: var(--danger, #c0392b);
+}
+
 .arr-details {
   margin-top: 12px;
   padding: 12px;
