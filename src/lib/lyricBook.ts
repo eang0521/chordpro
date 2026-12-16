@@ -36,6 +36,10 @@ const SECTION_GAP = 7;
 const SPLIT_GAP = 7;
 const SONG_GAP = 20;
 const AFTER_HEADER = 6;
+// The contents (see makeLyricBook).
+const CONTENTS_HEADING = 18;
+const CONTENTS_SIZE = 13;
+const CONTENTS_ROW = 19;
 
 /**
  * Which book page goes where when printing a booklet of `pageCount` pages (a multiple of 4):
@@ -228,8 +232,8 @@ function fitSong(make: (fit: Fit) => { groups: Group[]; joinable: number }): Gro
  * page. A song is kept within one spread (two facing pages: book pages 2 and 3, 4 and 5...), so it
  * can be read without turning a page: one that would run over into the next spread starts at the
  * top of that spread instead, unless it's longer than a spread anyway. Returns each page's lines
- * and the page each song starts on. Page index 0 is book page 2, so a spread starts at an even
- * index. */
+ * and the page each song starts on. Page index 0 is the songs' first page, a left-hand one, so
+ * a spread starts at an even index. */
 function paginate(songs: Group[][]): { pages: Line[][]; starts: number[] } {
   const pages: Line[][] = [[]];
   const starts: number[] = [];
@@ -291,8 +295,9 @@ function paginate(songs: Group[][]): { pages: Line[][]; starts: number[] } {
 /**
  * A set's lyrics as a booklet to print: half-letter pages, two to each side of a letter sheet in
  * booklet order (see bookletSides), to print double-sided (flipping on the short edge), fold and
- * staple. The first page is the cover, with the set's name and its songs; the songs follow,
- * numbered as in the set, each page numbered at its foot. Blank pages at the end make the count
+ * staple. The first page is the cover, with the set's name; then the contents, A to Z, on the
+ * cover if they fit or on pages of their own; then the songs, numbered as in the set, each page
+ * numbered at its foot. Blank pages at the end make the count
  * a multiple of 4. Sections and repeats as `options` (the set's lyrics view) has them.
  */
 export async function makeLyricBook(name: string, songs: SetSongDocument[], options: LyricsTextOptions): Promise<MadePdf> {
@@ -314,34 +319,72 @@ export async function makeLyricBook(name: string, songs: SetSongDocument[], opti
   const baselineIn = (top: number, h: number, size: number) => top + (h - size) / 2 + size * 0.8;
 
   const laidOut = paginate(songs.map((song, i) => fitSong((fit) => songGroups(song, i + 1, options, fonts, clean, fit))));
-  // The cover comes first, so the songs' pages are numbered from 2.
-  const pageCount = 1 + laidOut.pages.length;
-  const padded = Math.ceil(pageCount / 4) * 4;
-
-  // The cover: the set's name, and its songs with the page each starts on.
-  const cover = pagesDoc.addPage([PAGE_W, PAGE_H]);
-  let top = PAGE_H * 0.2;
+  // The contents: every song, A to Z, with the page it starts on, big enough to find one quickly.
+  const contents = songs
+    .map((song, i) => ({ title: song.title.trim() || 'Untitled', start: laidOut.starts[i] }))
+    .sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', ignorePunctuation: true }) || a.start - b.start);
   const nameSize = Math.min(24, (CONTENT_W / Math.max(1, width(title, 24, 'bold'))) * 24);
-  draw(cover, title, (PAGE_W - width(title, nameSize, 'bold')) / 2, baselineIn(top, nameSize * 1.3, nameSize), nameSize, 'bold');
-  top += nameSize * 1.3 + 28;
-  const rowH = Math.min(17, (PAGE_H - MARGIN_BOTTOM - top) / Math.max(1, songs.length));
-  const rowSize = Math.min(11, rowH * 0.7);
-  songs.forEach((song, i) => {
-    const page = String(laidOut.starts[i] + 2);
-    const pageX = PAGE_W - MARGIN_SIDE - width(page, rowSize, '');
-    let label = `${i + 1}. ${song.title.trim() || 'Untitled'}`;
-    while (label.length > 4 && width(label, rowSize, '') > pageX - MARGIN_SIDE - 16) label = `${label.slice(0, -2)}…`;
-    const baseline = baselineIn(top, rowH, rowSize);
-    draw(cover, label, MARGIN_SIDE, baseline, rowSize, '');
+  const nameH = nameSize * 1.3;
+  const coverTop = PAGE_H * 0.2;
+  const coverRows = Math.floor((PAGE_H - MARGIN_BOTTOM - (coverTop + nameH + 28)) / CONTENTS_ROW);
+  const headingH = CONTENTS_HEADING + 12;
+  // On the cover if it all fits there; otherwise on pages of its own after the cover, as many as
+  // make the songs start on a left-hand page, so each song's facing pages still face.
+  const onCover = contents.length <= coverRows;
+  let contentsPages = 0;
+  if (!onCover) {
+    const firstRows = Math.floor((CONTENT_H - headingH) / CONTENTS_ROW);
+    const rows = Math.floor(CONTENT_H / CONTENTS_ROW);
+    contentsPages = 1 + Math.max(0, Math.ceil((contents.length - firstRows) / rows));
+    if (contentsPages % 2 === 1) contentsPages++;
+  }
+  // The songs' first page: the book's pages count from 1, the cover.
+  const firstSongPage = 2 + contentsPages;
+  const pageCount = firstSongPage - 1 + laidOut.pages.length;
+  const padded = Math.ceil(pageCount / 4) * 4;
+  const footer = (page: PDFPage, number: number) => {
+    const text = String(number);
+    draw(page, text, (PAGE_W - width(text, 9, '')) / 2, PAGE_H - PAGE_NUMBER_FROM_BOTTOM, 9, '', grey);
+  };
+
+  // The cover: the set's name (and the contents, if they fit).
+  const cover = pagesDoc.addPage([PAGE_W, PAGE_H]);
+  const nameTop = onCover ? coverTop : PAGE_H * 0.38;
+  draw(cover, title, (PAGE_W - width(title, nameSize, 'bold')) / 2, baselineIn(nameTop, nameH, nameSize), nameSize, 'bold');
+  let page = cover;
+  let top = coverTop + nameH + 28;
+  let bookPage = 1;
+  if (!onCover) {
+    page = pagesDoc.addPage([PAGE_W, PAGE_H]);
+    bookPage = 2;
+    footer(page, bookPage);
+    top = MARGIN_TOP;
+    draw(page, 'Contents', MARGIN_SIDE, baselineIn(top, CONTENTS_HEADING * 1.3, CONTENTS_HEADING), CONTENTS_HEADING, 'bold');
+    top += headingH;
+  }
+  for (const entry of contents) {
+    if (top + CONTENTS_ROW > PAGE_H - MARGIN_BOTTOM) {
+      page = pagesDoc.addPage([PAGE_W, PAGE_H]);
+      footer(page, ++bookPage);
+      top = MARGIN_TOP;
+    }
+    const number = String(entry.start + firstSongPage);
+    const numberX = PAGE_W - MARGIN_SIDE - width(number, CONTENTS_SIZE, 'bold');
+    let label = entry.title;
+    while (label.length > 4 && width(label, CONTENTS_SIZE, '') > numberX - MARGIN_SIDE - 16) label = `${label.slice(0, -2)}…`;
+    const baseline = baselineIn(top, CONTENTS_ROW, CONTENTS_SIZE);
+    draw(page, label, MARGIN_SIDE, baseline, CONTENTS_SIZE, '');
     // Dots from the title to its page number.
-    const dotsFrom = MARGIN_SIDE + width(label, rowSize, '') + 6;
-    const dotsTo = pageX - 6;
+    const dotsFrom = MARGIN_SIDE + width(label, CONTENTS_SIZE, '') + 6;
+    const dotsTo = numberX - 6;
     let dots = '.';
-    while (width(`${dots} .`, rowSize, '') <= dotsTo - dotsFrom) dots += ' .';
-    if (width(dots, rowSize, '') <= dotsTo - dotsFrom) draw(cover, dots, dotsTo - width(dots, rowSize, ''), baseline, rowSize, '', grey);
-    draw(cover, page, pageX, baseline, rowSize, '');
-    top += rowH;
-  });
+    while (width(`${dots} .`, CONTENTS_SIZE, '') <= dotsTo - dotsFrom) dots += ' .';
+    if (width(dots, CONTENTS_SIZE, '') <= dotsTo - dotsFrom) draw(page, dots, dotsTo - width(dots, CONTENTS_SIZE, ''), baseline, CONTENTS_SIZE, '', grey);
+    draw(page, number, numberX, baseline, CONTENTS_SIZE, 'bold');
+    top += CONTENTS_ROW;
+  }
+  // A blank page or two, if needed, so the songs start on a left-hand page.
+  while (bookPage < firstSongPage - 1) footer(pagesDoc.addPage([PAGE_W, PAGE_H]), ++bookPage);
 
   laidOut.pages.forEach((lines, p) => {
     const page = pagesDoc.addPage([PAGE_W, PAGE_H]);
@@ -361,8 +404,7 @@ export async function makeLyricBook(name: string, songs: SetSongDocument[], opti
       }
       y += h;
     }
-    const number = String(p + 2);
-    draw(page, number, (PAGE_W - width(number, 9, '')) / 2, PAGE_H - PAGE_NUMBER_FROM_BOTTOM, 9, '', grey);
+    footer(page, p + firstSongPage);
   });
 
   // Two book pages to each side of each sheet, in booklet order.
