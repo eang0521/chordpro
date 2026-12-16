@@ -169,7 +169,12 @@ export function respellSong(doc: Pick<SongDocument, 'key' | 'blocks' | 'palette'
   const respell = (chord: Chord) => respellChord(chord, doc.key, to);
   const blocks: BlockMap = {};
   for (const [id, block] of Object.entries(doc.blocks)) {
-    blocks[id] = { ...block, syllables: block.syllables.map((s) => (s.chord ? { ...s, chord: respell(s.chord) } : s)) };
+    blocks[id] = {
+      ...block,
+      syllables: block.syllables.map((s) =>
+        s.chord ? { ...s, chord: respell(s.chord), ...(s.lastTimeChord ? { lastTimeChord: respell(s.lastTimeChord) } : {}) } : s,
+      ),
+    };
   }
   return { key: to, blocks, palette: doc.palette.map(respell) };
 }

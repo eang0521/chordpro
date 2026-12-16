@@ -3,7 +3,7 @@ import { detectSectionHeader, hyphenateWord, normalizeApostrophes } from './syll
 import { keyFromName, parseChord, semitonesBetween } from './musicTheory';
 import { makeKeyChange } from './arrangement';
 import { makeId } from './id';
-import { BEAT_MARK, makeChordLine, splitParen } from './chordSlots';
+import { BEAT_MARK, makeChordLine, splitLastTime, splitParen } from './chordSlots';
 
 export interface ParsedChordProSong {
   title: string;
@@ -311,9 +311,12 @@ export function parseChordProText(text: string, fallbackTitle: string, fallbackK
             label = label.slice(1).trim();
           }
           const beat = piece.isSlot && label === BEAT_MARK;
+          // "[Am (last time C)]" is played as C the last time through.
+          const { text: mainText, lastTime } = splitLastTime(label ?? '');
           // "[(G)]" is a chord in parentheses.
-          const { text: chordText, paren } = splitParen(label ?? '');
+          const { text: chordText, paren } = splitParen(mainText);
           const chord = label && !beat ? parseChord(currentKey, chordText) : null;
+          const lastTimeChord = chord && lastTime ? parseChord(currentKey, lastTime) : null;
           block.syllables.push({
             id: makeId(),
             text: piece.text,
@@ -323,6 +326,7 @@ export function parseChordProText(text: string, fallbackTitle: string, fallbackK
             chord,
             ...(pendingBar && (chord || beat) ? { bar: true } : {}),
             ...(chord && paren ? { paren: true } : {}),
+            ...(lastTimeChord ? { lastTimeChord } : {}),
             ...(chord && piece.offset > 0 ? { chordOffset: piece.offset } : {}),
             ...(piece.isSlot ? { isChordSlot: true } : {}),
             ...(beat ? { beat: true } : {}),

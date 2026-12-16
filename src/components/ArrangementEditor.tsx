@@ -6,6 +6,7 @@ import { makeInstrumentalBlock } from '../lib/chordSlots';
 import { semitonesBetween, transposeKey } from '../lib/musicTheory';
 import { songSections } from '../lib/setArrangement';
 import { KeySelect } from './KeySelect';
+import { TagForm } from './TagForm';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 
 /** For a set: the song's own arrangement to start from and go back to, and the set's options. */
@@ -91,6 +92,7 @@ export function ArrangementEditor({ blocks, arrangement, songKey, onChange, onCl
   // A removed chip can leave the selection past the end: then nothing is selected.
   const selected = selectedAt !== null && selectedAt < arrangement.length ? selectedAt : null;
   const [drag, setDrag] = useState<DragState | null>(null);
+  const [tagFormOpen, setTagFormOpen] = useState(false);
   const seqRef = useRef<HTMLOListElement>(null);
   // A drag ends in a click on whatever's under it; that click shouldn't also select or add.
   const justDragged = useRef(false);
@@ -460,7 +462,34 @@ export function ArrangementEditor({ blocks, arrangement, songKey, onChange, onCl
                 </button>
               </li>
             )}
+            {!set && (
+              <li>
+                <button
+                  type="button"
+                  className={`arr-chip arr-chip-other arr-chip-add ${tagFormOpen ? 'selected' : ''}`}
+                  title="Repeat the last lines of a section, with an ending that can go to the 6 minor until the last time"
+                  aria-expanded={tagFormOpen}
+                  onClick={() => setTagFormOpen((open) => !open)}
+                >
+                  <span className="arr-chip-label">+ Tag…</span>
+                </button>
+              </li>
+            )}
           </ul>
+          {tagFormOpen && !set && (
+            <TagForm
+              blocks={blocks}
+              arrangement={arrangement}
+              songKey={songKey}
+              insertAt={addAt}
+              blockName={blockName}
+              onAdd={(block) => {
+                insert(block.id, addAt, { [block.id]: block });
+                setTagFormOpen(false);
+              }}
+              onCancel={() => setTagFormOpen(false)}
+            />
+          )}
         </div>
 
         {set && (

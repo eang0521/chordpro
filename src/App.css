@@ -2233,6 +2233,20 @@ button.arr-chip-add {
   margin-top: 18px;
 }
 
+.tag-form label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tag-form-ending {
+  margin-top: 8px;
+}
+
+.tag-form-line {
+  display: block;
+}
+
 .arr-tray h3 {
   margin: 0 0 8px;
   font-size: 0.85rem;

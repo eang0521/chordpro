@@ -49,6 +49,9 @@ export interface SyllableToken {
   isLineStart: boolean;
   /** The chord placed on this syllable, or null for none. */
   chord: Chord | null;
+  /** In a section played more than once: the chord played here the last time instead, as at
+   * the end of a tag that goes to the 6 minor until it resolves ("Am (last time C)"). */
+  lastTimeChord?: Chord;
   /** A bar line before this syllable's chord (or beat mark), as in "G C | Csus | C". */
   bar?: boolean;
   /** The chord is printed in parentheses, "(G)": a chord leading into a turn or midtro whose

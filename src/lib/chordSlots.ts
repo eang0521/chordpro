@@ -9,12 +9,24 @@ export const BEAT_MARK = '/';
 /** The chord (or beat mark) printed over a syllable, in the key it's played in, with a leading
  * "| " for a bar line and in parentheses if marked so ("(G)"); null when there's neither. */
 export function chordMarkLabel(syl: SyllableToken, songKey: KeyName): string | null {
+  const key = transposeKey(songKey, syl.keyShift ?? 0);
   const mark = syl.chord
-    ? withParen(formatChord(transposeKey(songKey, syl.keyShift ?? 0), syl.chord), syl.paren)
+    ? withParen(formatChord(key, syl.chord), syl.paren) + lastTimeNote(syl, key)
     : syl.beat && syl.isChordSlot
       ? BEAT_MARK
       : null;
   return mark ? `${syl.bar ? '| ' : ''}${mark}` : null;
+}
+
+/** " (last time C)" after a chord with a different one for the last time through; or "". */
+export function lastTimeNote(syl: SyllableToken, key: KeyName): string {
+  return syl.chord && syl.lastTimeChord ? ` (last time ${formatChord(key, syl.lastTimeChord)})` : '';
+}
+
+/** Reads "Am (last time C)" back into its two chord names. */
+export function splitLastTime(text: string): { text: string; lastTime: string | null } {
+  const match = /^(.*?)\s*\(\s*last time\s+([^)]+?)\s*\)$/i.exec(text.trim());
+  return match ? { text: match[1], lastTime: match[2] } : { text: text.trim(), lastTime: null };
 }
 
 /** A chord's name, in parentheses when `paren` is set. */

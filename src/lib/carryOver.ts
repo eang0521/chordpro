@@ -248,6 +248,7 @@ function carryOverTokens(oldBlock: Block, newBlock: Block, report: CarryOverRepo
       chord: old.chord,
       ...(old.bar ? { bar: true } : {}),
       ...(old.paren ? { paren: true } : {}),
+      ...(old.lastTimeChord ? { lastTimeChord: old.lastTimeChord } : {}),
       ...(keepsLetter ? { chordOffset: old.chordOffset } : {}),
     };
     report.kept++;

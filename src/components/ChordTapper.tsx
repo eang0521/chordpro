@@ -149,7 +149,7 @@ export function ChordTapper({
   // Placing a chord doubles as "move on" — no separate Space needed.
   function placeChord(chord: Chord, bar?: boolean, paren?: boolean) {
     if (index < 0) return;
-    updateRange(index, index, (tok) => ({ ...tok, chord, bar: bar ?? tok.bar, beat: undefined, paren: paren || undefined }));
+    updateRange(index, index, (tok) => ({ ...tok, chord, bar: bar ?? tok.bar, beat: undefined, paren: paren || undefined, lastTimeChord: undefined }));
     advance();
   }
 
@@ -160,7 +160,7 @@ export function ChordTapper({
       flash('Beat marks go on chord slots — press + to add one', true);
       return;
     }
-    updateRange(index, index, (tok) => ({ ...tok, chord: null, chordOffset: undefined, beat: true, paren: undefined, bar: bar ?? tok.bar }));
+    updateRange(index, index, (tok) => ({ ...tok, chord: null, chordOffset: undefined, beat: true, paren: undefined, lastTimeChord: undefined, bar: bar ?? tok.bar }));
     advance();
   }
 
@@ -179,7 +179,7 @@ export function ChordTapper({
   function cut() {
     const marks = copySelection();
     if (!marks) return;
-    updateRange(selStart, selEnd, (tok) => ({ ...tok, chord: null, bar: false, beat: undefined, paren: undefined, chordOffset: undefined }));
+    updateRange(selStart, selEnd, (tok) => ({ ...tok, chord: null, bar: false, beat: undefined, paren: undefined, chordOffset: undefined, lastTimeChord: undefined }));
     flash(`Cut ${pluralize(marks.filter((m) => m.chord).length, 'chord')} from ${pluralize(marks.length, 'syllable')}`);
   }
 
@@ -200,6 +200,7 @@ export function ChordTapper({
       beat: clipboard[offset].beat && tok.isChordSlot ? true : undefined,
       paren: clipboard[offset].chord && clipboard[offset].paren ? true : undefined,
       chordOffset: undefined,
+      lastTimeChord: undefined,
     }));
     setAnchor(selStart);
     setIndex(end);
@@ -224,7 +225,7 @@ export function ChordTapper({
       moveTo(index - 1);
       return;
     }
-    updateRange(selStart, selEnd, (tok) => ({ ...tok, chord: null, bar: false, beat: undefined, paren: undefined, chordOffset: undefined }));
+    updateRange(selStart, selEnd, (tok) => ({ ...tok, chord: null, bar: false, beat: undefined, paren: undefined, chordOffset: undefined, lastTimeChord: undefined }));
   }
 
   /** Adds an empty chord slot (a chord with no lyric under it) right after the cursor. */
