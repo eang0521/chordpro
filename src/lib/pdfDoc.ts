@@ -89,6 +89,26 @@ export async function generatePdf(
  * blank pages so it opens like a book (see `bookSlots`).
  */
 export async function generateSongsPdf(documentTitle: string, songs: PdfSong[]): Promise<Blob> {
+  const { pdfLib, doc, pageCounts } = await songPages(documentTitle, songs);
+  const twoUpPages = songs.length > 0 && songs.every((s) => s.printOptions?.paper === 'half' && s.printOptions.twoUp);
+  const doubleSided = songs.length > 0 && songs.every((s) => s.printOptions?.paper === 'letter' && s.printOptions.doubleSided);
+  if (doubleSided) {
+    const slots = bookSlots(pageCounts, true);
+    // An even number of pages, so every sheet has a front and a back.
+    if (slots.length % 2 === 1) slots.push(null);
+    // In order, so each blank lands at its final place.
+    slots.forEach((slot, i) => {
+      if (slot === null) doc.insertPage(i, [LETTER_WIDTH, LETTER_HEIGHT]);
+    });
+  }
+  const out = twoUpPages ? await twoUp(pdfLib, doc, pageCounts, documentTitle) : doc;
+  const bytes = await out.save();
+  return new Blob([bytes as BlobPart], { type: 'application/pdf' });
+}
+
+/** Every song's chart pages in one document, one song after another, each starting on a new
+ * page; with how many pages each song took. */
+export async function songPages(documentTitle: string, songs: PdfSong[]): Promise<{ pdfLib: PdfLib; doc: PdfDocument; pageCounts: number[] }> {
   // Loaded on demand, like the docx package — most sessions never export a PDF.
   const [pdfLib, { default: fontkit }] = await Promise.all([import('pdf-lib'), import('@pdf-lib/fontkit')]);
   const doc = await pdfLib.PDFDocument.create();
@@ -105,21 +125,7 @@ export async function generateSongsPdf(documentTitle: string, songs: PdfSong[]):
   for (const song of songs) {
     pageCounts.push(await addSongPages(doc, pdfLib, await fontsFor(song.fontId), song));
   }
-
-  const twoUpPages = songs.length > 0 && songs.every((s) => s.printOptions?.paper === 'half' && s.printOptions.twoUp);
-  const doubleSided = songs.length > 0 && songs.every((s) => s.printOptions?.paper === 'letter' && s.printOptions.doubleSided);
-  if (doubleSided) {
-    const slots = bookSlots(pageCounts, true);
-    // An even number of pages, so every sheet has a front and a back.
-    if (slots.length % 2 === 1) slots.push(null);
-    // In order, so each blank lands at its final place.
-    slots.forEach((slot, i) => {
-      if (slot === null) doc.insertPage(i, [LETTER_WIDTH, LETTER_HEIGHT]);
-    });
-  }
-  const out = twoUpPages ? await twoUp(pdfLib, doc, pageCounts, documentTitle) : doc;
-  const bytes = await out.save();
-  return new Blob([bytes as BlobPart], { type: 'application/pdf' });
+  return { pdfLib, doc, pageCounts };
 }
 
 // A letter page, in points; turned landscape, it takes two 5.5 x 8.5in half pages side by side.

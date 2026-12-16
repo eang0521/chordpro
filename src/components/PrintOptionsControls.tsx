@@ -7,14 +7,16 @@ interface Props {
   showFit?: boolean;
   /** Offers double-sided printing on full sheets (for a set). */
   showDoubleSided?: boolean;
+  /** Offers a folded booklet on half sheets (for a set). */
+  showBooklet?: boolean;
   /** Offers writing out every chorus and turn each time (not for a set, which has its own). */
   showRepeatsOnce?: boolean;
 }
 
 /** Full or half sheet, fitting to the page, and on a half sheet whether only the first verse keeps
  * its chords and whether two go on each landscape sheet. */
-export function PrintOptionsControls({ value, onChange, showFit = true, showDoubleSided = false, showRepeatsOnce = true }: Props) {
-  const check = (label: string, title: string, field: 'fitToPage' | 'collapseVerseChords' | 'twoUp' | 'doubleSided' | 'repeatAll') => (
+export function PrintOptionsControls({ value, onChange, showFit = true, showDoubleSided = false, showBooklet = false, showRepeatsOnce = true }: Props) {
+  const check = (label: string, title: string, field: 'fitToPage' | 'collapseVerseChords' | 'twoUp' | 'doubleSided' | 'booklet' | 'repeatAll') => (
     <label className="chart-line-spacing chart-check" title={title}>
       <input type="checkbox" checked={value[field]} onChange={(e) => onChange({ ...value, [field]: e.target.checked })} />
       <span>{label}</span>
@@ -44,7 +46,13 @@ export function PrintOptionsControls({ value, onChange, showFit = true, showDoub
         check('Double-sided', 'Blank pages added so the printed set opens like a book, each song all in view', 'doubleSided')}
       {value.paper === 'half' && (
         <>
-          {check('2 per page', 'Two half sheets side by side on each landscape letter page, to cut in half', 'twoUp')}
+          {showBooklet &&
+            check(
+              'Folded booklet',
+              'Two half pages to each side of a letter sheet in booklet order, behind a cover and contents: print double-sided (flip on short edge), fold and staple',
+              'booklet',
+            )}
+          {!(showBooklet && value.booklet) && check('2 per page', 'Two half sheets side by side on each landscape letter page, to cut in half', 'twoUp')}
           {check('Chords on first verse only', 'Later verses print just their lyrics, to save room', 'collapseVerseChords')}
         </>
       )}

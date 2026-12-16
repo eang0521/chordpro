@@ -2,8 +2,9 @@ import type { PDFFont, PDFPage } from 'pdf-lib';
 import type { SetSongDocument } from './setStore';
 import { creditLines } from './credits';
 import { lyricSections, type LyricsTextOptions } from './lyricsText';
-import { embedFonts, type PdfStyle } from './pdfDoc';
+import { embedFonts, type PdfDocument, type PdfLib, type PdfStyle } from './pdfDoc';
 import type { MadePdf } from '../hooks/usePdfOutput';
+import { bookContents, DEFAULT_BOOK_OPTIONS, inBookOrder, type BookOptions } from './bookOptions';
 
 // A book page is a half letter sheet (5.5 x 8.5in), in points; two sit side by side on a letter
 // sheet turned landscape, which is folded in half.
@@ -290,76 +291,54 @@ function paginate(songs: Group[][]): { pages: Line[][]; starts: number[] } {
   return { pages, starts };
 }
 
-/**
- * A set's lyrics as a booklet to print: half-letter pages, two to each side of a letter sheet in
- * booklet order (see bookletSides), to print double-sided (flipping on the short edge), fold and
- * staple. The first page is the cover, with the set's name; then the contents, A to Z with each
- * song's number, on the cover if they fit or on pages of their own; then the songs, numbered as
- * in the set. The pages themselves aren't numbered. Blank pages at the end make the count
- * a multiple of 4. Sections and repeats as `options` (the set's lyrics view) has them.
- */
-export async function makeLyricBook(name: string, songs: SetSongDocument[], options: LyricsTextOptions): Promise<MadePdf> {
-  const [pdfLib, { default: fontkit }] = await Promise.all([import('pdf-lib'), import('@pdf-lib/fontkit')]);
-  const { rgb } = pdfLib;
-  const title = name.trim() || 'Untitled set';
-
-  const pagesDoc = await pdfLib.PDFDocument.create();
-  pagesDoc.registerFontkit(fontkit);
-  const fonts = await embedFonts(pagesDoc, 'atkinson');
+/** What the book pages are drawn with: its font, and drawing and measuring text in it. */
+async function bookPen(pdfLib: PdfLib, doc: PdfDocument) {
+  const { default: fontkit } = await import('@pdf-lib/fontkit');
+  doc.registerFontkit(fontkit);
+  const fonts = await embedFonts(doc, 'atkinson');
   const supported = new Set(fonts[''].getCharacterSet());
   const clean = (text: string) =>
     [...text.replace(/[‘’]/g, "'").replace(/[“”]/g, '"')].map((c) => (supported.has(c.codePointAt(0)!) ? c : '?')).join('');
-  const black = rgb(0.1, 0.1, 0.1);
-  const grey = rgb(0.38, 0.38, 0.38);
+  const black = pdfLib.rgb(0.1, 0.1, 0.1);
+  const grey = pdfLib.rgb(0.38, 0.38, 0.38);
   const draw = (page: PDFPage, text: string, x: number, baseline: number, size: number, style: PdfStyle, color = black) =>
     page.drawText(clean(text), { x, y: PAGE_H - baseline, size, font: fonts[style], color });
   const width = (text: string, size: number, style: PdfStyle) => fonts[style].widthOfTextAtSize(clean(text), size);
   const baselineIn = (top: number, h: number, size: number) => top + (h - size) / 2 + size * 0.8;
+  return { fonts, clean, draw, width, baselineIn, grey };
+}
 
-  const laidOut = paginate(songs.map((song, i) => fitSong((fit) => songGroups(song, i + 1, options, fonts, clean, fit))));
-  // The contents: every song, A to Z, with its number, big enough to find one quickly. The book
-  // goes by song numbers, not page numbers.
-  const contents = songs
-    .map((song, i) => ({ title: song.title.trim() || 'Untitled', number: i + 1 }))
-    .sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base', ignorePunctuation: true }) || a.number - b.number);
+/**
+ * A book's first pages: the cover, with the book's name; then the contents (see bookContents),
+ * if it has any, big enough to find a song quickly, on the cover if they fit or on pages of
+ * their own. An odd
+ * number of pages, a blank added if needed, so what follows starts on a left-hand page and each
+ * song's facing pages still face.
+ */
+async function bookFront(pdfLib: PdfLib, title: string, contents: { title: string; number: number }[]): Promise<PdfDocument> {
+  const doc = await pdfLib.PDFDocument.create();
+  const { draw, width, baselineIn, grey } = await bookPen(pdfLib, doc);
   const nameSize = Math.min(24, (CONTENT_W / Math.max(1, width(title, 24, 'bold'))) * 24);
   const nameH = nameSize * 1.3;
   const coverTop = PAGE_H * 0.2;
   const coverRows = Math.floor((PAGE_H - MARGIN_BOTTOM - (coverTop + nameH + 28)) / CONTENTS_ROW);
   const headingH = CONTENTS_HEADING + 12;
-  // On the cover if it all fits there; otherwise on pages of its own after the cover, as many as
-  // make the songs start on a left-hand page, so each song's facing pages still face.
   const onCover = contents.length <= coverRows;
-  let contentsPages = 0;
-  if (!onCover) {
-    const firstRows = Math.floor((CONTENT_H - headingH) / CONTENTS_ROW);
-    const rows = Math.floor(CONTENT_H / CONTENTS_ROW);
-    contentsPages = 1 + Math.max(0, Math.ceil((contents.length - firstRows) / rows));
-    if (contentsPages % 2 === 1) contentsPages++;
-  }
-  // The songs' first page: the book's pages count from 1, the cover.
-  const firstSongPage = 2 + contentsPages;
-  const pageCount = firstSongPage - 1 + laidOut.pages.length;
-  const padded = Math.ceil(pageCount / 4) * 4;
 
-  // The cover: the set's name (and the contents, if they fit).
-  const cover = pagesDoc.addPage([PAGE_W, PAGE_H]);
-  const nameTop = onCover ? coverTop : PAGE_H * 0.38;
+  const cover = doc.addPage([PAGE_W, PAGE_H]);
+  const nameTop = onCover && contents.length > 0 ? coverTop : PAGE_H * 0.38;
   draw(cover, title, (PAGE_W - width(title, nameSize, 'bold')) / 2, baselineIn(nameTop, nameH, nameSize), nameSize, 'bold');
   let page = cover;
   let top = coverTop + nameH + 28;
-  let bookPage = 1;
   if (!onCover) {
-    page = pagesDoc.addPage([PAGE_W, PAGE_H]);
-    bookPage = 2;
+    page = doc.addPage([PAGE_W, PAGE_H]);
     top = MARGIN_TOP;
     draw(page, 'Contents', MARGIN_SIDE, baselineIn(top, CONTENTS_HEADING * 1.3, CONTENTS_HEADING), CONTENTS_HEADING, 'bold');
     top += headingH;
   }
   for (const entry of contents) {
     if (top + CONTENTS_ROW > PAGE_H - MARGIN_BOTTOM) {
-      page = pagesDoc.addPage([PAGE_W, PAGE_H]);
-      bookPage++;
+      page = doc.addPage([PAGE_W, PAGE_H]);
       top = MARGIN_TOP;
     }
     const number = String(entry.number);
@@ -368,7 +347,7 @@ export async function makeLyricBook(name: string, songs: SetSongDocument[], opti
     while (label.length > 4 && width(label, CONTENTS_SIZE, '') > numberX - MARGIN_SIDE - 16) label = `${label.slice(0, -2)}…`;
     const baseline = baselineIn(top, CONTENTS_ROW, CONTENTS_SIZE);
     draw(page, label, MARGIN_SIDE, baseline, CONTENTS_SIZE, '');
-    // Dots from the title to its page number.
+    // Dots from the title to its number.
     const dotsFrom = MARGIN_SIDE + width(label, CONTENTS_SIZE, '') + 6;
     const dotsTo = numberX - 6;
     let dots = '.';
@@ -377,11 +356,59 @@ export async function makeLyricBook(name: string, songs: SetSongDocument[], opti
     draw(page, number, numberX, baseline, CONTENTS_SIZE, 'bold');
     top += CONTENTS_ROW;
   }
-  // A blank page or two, if needed, so the songs start on a left-hand page.
-  while (bookPage < firstSongPage - 1) {
-    pagesDoc.addPage([PAGE_W, PAGE_H]);
-    bookPage++;
+  if (doc.getPageCount() % 2 === 0) doc.addPage([PAGE_W, PAGE_H]);
+  return doc;
+}
+
+/**
+ * A booklet to print: a cover named `title` and its contents (see bookFront), then `body`'s half pages in `slots` order (a page
+ * index, or null for a blank), two to each side of a letter sheet in booklet order (see
+ * bookletSides), blank pages at the end making a multiple of 4.
+ */
+export async function bookletPdf(
+  pdfLib: PdfLib,
+  title: string,
+  documentTitle: string,
+  contents: { title: string; number: number }[],
+  body: PdfDocument,
+  slots: (number | null)[],
+): Promise<Blob> {
+  const front = await bookFront(pdfLib, title, contents);
+  const out = await pdfLib.PDFDocument.create();
+  out.setTitle(documentTitle);
+  // Saved first: subset fonts are only finished when the document is saved (see twoUp in pdfDoc).
+  const frontPages = await out.embedPdf(await front.save(), front.getPageIndices());
+  const bodyPages = body.getPageCount() > 0 ? await out.embedPdf(await body.save(), body.getPageIndices()) : [];
+  const pages = [...frontPages, ...slots.map((slot) => (slot === null ? null : bodyPages[slot]))];
+  for (const [left, right] of bookletSides(Math.ceil(pages.length / 4) * 4)) {
+    const side = out.addPage([SHEET_W, SHEET_H]);
+    if (pages[left]) side.drawPage(pages[left], { x: 0, y: 0 });
+    if (pages[right]) side.drawPage(pages[right], { x: SHEET_W / 2, y: 0 });
   }
+  const bytes = await out.save();
+  return new Blob([bytes as BlobPart], { type: 'application/pdf' });
+}
+
+/**
+ * A set's lyrics as a booklet to print: half-letter pages, two to each side of a letter sheet in
+ * booklet order (see bookletSides), to print double-sided (flipping on the short edge), fold and
+ * staple. The cover and contents come first (see bookFront); then the songs, numbered in the
+ * book's order (see BookOptions). The pages themselves aren't numbered. Sections and repeats as
+ * `options` (the set's lyrics view) has them.
+ */
+export async function makeLyricBook(
+  name: string,
+  setSongs: SetSongDocument[],
+  options: LyricsTextOptions,
+  book: BookOptions = DEFAULT_BOOK_OPTIONS,
+): Promise<MadePdf> {
+  const songs = inBookOrder(setSongs, book);
+  const pdfLib = await import('pdf-lib');
+  const title = name.trim() || 'Untitled set';
+
+  const pagesDoc = await pdfLib.PDFDocument.create();
+  const { fonts, clean, draw, baselineIn, grey } = await bookPen(pdfLib, pagesDoc);
+  const laidOut = paginate(songs.map((song, i) => fitSong((fit) => songGroups(song, i + 1, options, fonts, clean, fit))));
 
   laidOut.pages.forEach((lines) => {
     const page = pagesDoc.addPage([PAGE_W, PAGE_H]);
@@ -403,18 +430,8 @@ export async function makeLyricBook(name: string, songs: SetSongDocument[], opti
     }
   });
 
-  // Two book pages to each side of each sheet, in booklet order.
-  const out = await pdfLib.PDFDocument.create();
-  out.setTitle(`${title}: lyrics`);
-  // Saved first: subset fonts are only finished when the document is saved (see twoUp in pdfDoc).
-  const embedded = await out.embedPdf(await pagesDoc.save(), pagesDoc.getPageIndices());
-  // The pages past the last song (to make a multiple of 4) are left blank.
-  for (const [left, right] of bookletSides(padded)) {
-    const side = out.addPage([SHEET_W, SHEET_H]);
-    if (embedded[left]) side.drawPage(embedded[left], { x: 0, y: 0 });
-    if (embedded[right]) side.drawPage(embedded[right], { x: SHEET_W / 2, y: 0 });
-  }
-  const bytes = await out.save();
+  const contents = bookContents(songs.map((song) => song.title), book);
+  const blob = await bookletPdf(pdfLib, title, `${title}: lyrics`, contents, pagesDoc, pagesDoc.getPageIndices());
   const safe = title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim() || 'Untitled set';
-  return { blob: new Blob([bytes as BlobPart], { type: 'application/pdf' }), filename: `${safe} - lyric book.pdf` };
+  return { blob, filename: `${safe} - lyric book.pdf` };
 }

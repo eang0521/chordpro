@@ -57,6 +57,10 @@ export interface PrintOptions {
   /** A set on full sheets, printed on both sides to open like a book: blank pages are added so
    * every song longer than a page is open all at once (see bookSlots). */
   doubleSided: boolean;
+  /** A set on half sheets as a folded booklet: two half pages to each side of a letter sheet in
+   * booklet order, behind a cover and contents, to print double-sided, fold and staple. In
+   * place of twoUp. */
+  booklet: boolean;
   /** Every chorus and turn written out each time it comes up. Off (the default): only the first
    * time, later times left off the chart (see withChorusOnce). */
   repeatAll: boolean;
@@ -68,6 +72,7 @@ export const DEFAULT_PRINT_OPTIONS: PrintOptions = {
   fitToPage: true,
   twoUp: true,
   doubleSided: false,
+  booklet: false,
   repeatAll: false,
 };
 

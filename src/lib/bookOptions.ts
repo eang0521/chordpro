@@ -1,0 +1,37 @@
+/** How a set's booklets (the lyric book and the chart booklet) are put together. */
+export interface BookOptions {
+  /** The songs in the set's order, or A to Z by title. Numbered in that order either way. */
+  order: 'set' | 'alphabetical';
+  /** The contents after the cover: A to Z by title, in the book's own order, or none. */
+  contents: 'alphabetical' | 'book' | 'none';
+}
+
+export const DEFAULT_BOOK_OPTIONS: BookOptions = { order: 'set', contents: 'alphabetical' };
+
+const byTitle = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', ignorePunctuation: true });
+const titleOf = (title: string) => title.trim() || 'Untitled';
+
+/** The songs in the book's order (see BookOptions.order). */
+export function inBookOrder<T extends { title: string }>(songs: T[], options: BookOptions): T[] {
+  if (options.order === 'set') return songs;
+  return songs
+    .map((song, i) => ({ song, i }))
+    .sort((a, b) => byTitle(titleOf(a.song.title), titleOf(b.song.title)) || a.i - b.i)
+    .map(({ song }) => song);
+}
+
+/** The book's contents, for songs already in the book's order: each title with its number. */
+export function bookContents(titles: string[], options: BookOptions): { title: string; number: number }[] {
+  if (options.contents === 'none') return [];
+  const entries = titles.map((title, i) => ({ title: titleOf(title), number: i + 1 }));
+  return options.contents === 'book' ? entries : entries.sort((a, b) => byTitle(a.title, b.title) || a.number - b.number);
+}
+
+/** Reads saved options, anything missing or unknown as the default. */
+export function readBookOptions(raw: unknown): BookOptions {
+  const value = (raw ?? {}) as Partial<Record<keyof BookOptions, unknown>>;
+  return {
+    order: value.order === 'alphabetical' ? 'alphabetical' : 'set',
+    contents: value.contents === 'book' || value.contents === 'none' ? value.contents : 'alphabetical',
+  };
+}

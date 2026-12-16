@@ -3,6 +3,8 @@ import type { SetSongDocument } from '../lib/setStore';
 import type { SetView } from '../hooks/useSetView';
 import { DEFAULT_LYRICS_OPTIONS, setLyricsText, songLyricsText, type LyricsTextOptions } from '../lib/lyricsText';
 import { usePdfOutput } from '../hooks/usePdfOutput';
+import { useBookOptions } from '../hooks/useBookOptions';
+import { BookOptionsControls } from './BookOptionsControls';
 
 const OPTIONS_KEY = 'chordpro.setLyricsOptions';
 
@@ -33,10 +35,11 @@ type CopiedTarget = 'all' | number | null;
  */
 export function SetLyrics({ name, songs }: { name: string; songs: (SetSongDocument | null)[] }) {
   const [options, setOptions] = useState(loadOptions);
+  const [bookOptions, setBookOptions] = useBookOptions();
   // A lyric book: the same words, as a folded booklet to print (see makeLyricBook).
   const book = usePdfOutput(async () => {
     const { makeLyricBook } = await import('../lib/lyricBook');
-    return makeLyricBook(name, songs.filter((s): s is SetSongDocument => s !== null), options);
+    return makeLyricBook(name, songs.filter((s): s is SetSongDocument => s !== null), options, bookOptions);
   });
   const [copied, setCopied] = useState<CopiedTarget>(null);
   const [copyFailed, setCopyFailed] = useState(false);
@@ -95,6 +98,7 @@ export function SetLyrics({ name, songs }: { name: string; songs: (SetSongDocume
           <strong>Lyric book:</strong> half-page booklet. Print double-sided, flipping on the short edge, then fold the stack in half.
         </span>
         <span className="toolbar-spacer" />
+        <BookOptionsControls value={bookOptions} onChange={setBookOptions} />
         <button className="secondary" disabled={book.busy !== null} onClick={book.print}>
           {book.busy === 'print' ? 'Getting it ready…' : 'Print lyric book'}
         </button>

@@ -7,6 +7,8 @@ import { CapoChartsSwitch } from './CapoControls';
 import { PrintOptionsControls } from './PrintOptionsControls';
 import { PdfButtons } from './PdfButtons';
 import { MenuPanel } from './RowMenu';
+import { BookOptionsControls } from './BookOptionsControls';
+import { useBookOptions } from '../hooks/useBookOptions';
 
 interface Props {
   /** The set's name, for the PDF's title and file name. */
@@ -32,7 +34,8 @@ interface Props {
  * opened from its share link.
  */
 export function SetPrintPanel({ name, loadSongs, empty, capoCharts, onCapoChartsChange, printOptions, onPrintOptionsChange, repeatsOnce }: Props) {
-  const output = usePdfOutput(async () => makeSetPdf(name, inChartMode(await loadSongs(), capoCharts), printOptions));
+  const [bookOptions, setBookOptions] = useBookOptions();
+  const output = usePdfOutput(async () => makeSetPdf(name, inChartMode(await loadSongs(), capoCharts), printOptions, bookOptions));
 
   return (
     <section className="panel set-print" aria-label="Print">
@@ -52,7 +55,8 @@ export function SetPrintPanel({ name, loadSongs, empty, capoCharts, onCapoCharts
               <span>Repeat choruses and turns</span>
             </label>
           )}
-          <PrintOptionsControls value={printOptions} onChange={onPrintOptionsChange} showFit={false} showDoubleSided showRepeatsOnce={false} />
+          <PrintOptionsControls value={printOptions} onChange={onPrintOptionsChange} showFit={false} showDoubleSided showBooklet showRepeatsOnce={false} />
+          {printOptions.paper === 'half' && printOptions.booklet && <BookOptionsControls value={bookOptions} onChange={setBookOptions} />}
         </MenuPanel>
       </div>
       {output.error && <p className="hint library-error">{output.error}</p>}

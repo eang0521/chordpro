@@ -1,17 +1,27 @@
-import { generateSongsPdf } from './pdfDoc';
+import { bookSlots, generateSongsPdf, songPages, type PdfSong } from './pdfDoc';
 import type { SetSongDocument } from './setStore';
 import type { PrintOptions } from './pageLayout';
 import type { MadePdf } from '../hooks/usePdfOutput';
+import { bookContents, DEFAULT_BOOK_OPTIONS, inBookOrder, type BookOptions } from './bookOptions';
 
 /** A set's songs as one PDF, in order, each in its own font and spacing, and with its capo if it
  * has one, all on the sheet `printOptions` gives (each song fitting to the page, or not, as it's
- * set to). Named after the set. */
-export async function makeSetPdf(name: string, songs: SetSongDocument[], printOptions: PrintOptions): Promise<MadePdf> {
+ * set to). On half sheets as a booklet, the charts are numbered and behind a cover and contents,
+ * like the lyric book, in the order `book` gives. Named after the set. */
+export async function makeSetPdf(
+  name: string,
+  setSongs: SetSongDocument[],
+  printOptions: PrintOptions,
+  book: BookOptions = DEFAULT_BOOK_OPTIONS,
+): Promise<MadePdf> {
   const title = name.trim() || 'Untitled set';
-  const blob = await generateSongsPdf(
-    title,
-    songs.map((doc) => ({
-      title: doc.title,
+  const asBooklet = printOptions.paper === 'half' && printOptions.booklet;
+  const songs = asBooklet ? inBookOrder(setSongs, book) : setSongs;
+  // Drops the characters Windows and macOS don't allow in file names.
+  const safe = title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim() || 'Untitled set';
+  const pdfSongs = (numbered: boolean): PdfSong[] =>
+    songs.map((doc, i) => ({
+      title: numbered ? `${i + 1}. ${doc.title.trim() || 'Untitled'}` : doc.title,
       key: doc.key,
       blocks: doc.blocks,
       arrangement: doc.arrangement,
@@ -19,9 +29,16 @@ export async function makeSetPdf(name: string, songs: SetSongDocument[], printOp
       lineSpacing: doc.lineSpacing,
       credits: doc.credits,
       capo: doc.capo,
-      printOptions: { ...printOptions, fitToPage: doc.printOptions.fitToPage },
-    })),
-  );
-  // Drops the characters Windows and macOS don't allow in file names.
-  return { blob, filename: `${title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim() || 'Untitled set'}.pdf` };
+      printOptions: { ...printOptions, twoUp: printOptions.twoUp && !printOptions.booklet, fitToPage: doc.printOptions.fitToPage },
+    }));
+
+  if (asBooklet) {
+    // A folded booklet, like the lyric book: a cover and contents by song number, then the charts,
+    // numbered as in the set, a song longer than a page starting on a left-hand page.
+    const [{ bookletPdf }, { pdfLib, doc, pageCounts }] = await Promise.all([import('./lyricBook'), songPages(title, pdfSongs(true))]);
+    const blob = await bookletPdf(pdfLib, title, `${title}: charts`, bookContents(songs.map((s) => s.title), book), doc, bookSlots(pageCounts, false));
+    return { blob, filename: `${safe} - chart book.pdf` };
+  }
+  const blob = await generateSongsPdf(title, pdfSongs(false));
+  return { blob, filename: `${safe}.pdf` };
 }

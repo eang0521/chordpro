@@ -17,6 +17,7 @@ function load(): SetPrintSettings {
       paper: PaperSize;
       twoUp: boolean;
       doubleSided: boolean;
+      booklet: boolean;
       collapseVerseChords: boolean;
     }> | null;
     if (!saved) return { capoCharts: false, printOptions: DEFAULT_PRINT_OPTIONS };
@@ -28,6 +29,7 @@ function load(): SetPrintSettings {
         paper: saved.paper === 'half' ? 'half' : 'letter',
         twoUp: flag(saved.twoUp, DEFAULT_PRINT_OPTIONS.twoUp),
         doubleSided: flag(saved.doubleSided, DEFAULT_PRINT_OPTIONS.doubleSided),
+        booklet: flag(saved.booklet, DEFAULT_PRINT_OPTIONS.booklet),
         collapseVerseChords: flag(saved.collapseVerseChords, DEFAULT_PRINT_OPTIONS.collapseVerseChords),
       },
     };
@@ -47,6 +49,7 @@ function save(settings: SetPrintSettings) {
         paper: printOptions.paper,
         twoUp: printOptions.twoUp,
         doubleSided: printOptions.doubleSided,
+        booklet: printOptions.booklet,
         collapseVerseChords: printOptions.collapseVerseChords,
       }),
     );
