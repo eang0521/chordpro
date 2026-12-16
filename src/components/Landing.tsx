@@ -175,6 +175,24 @@ export function Landing({ draftTitle, onStart, onBrowse, onSignIn }: Props) {
         )}
       </section>
 
+      <section aria-labelledby="landing-watch-title">
+        <div className="landing-section-head">
+          <h2 id="landing-watch-title">Watch a song come together</h2>
+          <p className="hint">
+            A title, a key and two verses pasted in, the syllables checked, chords tapped in with the number keys, and a
+            finished chart moved from G to A.
+          </p>
+        </div>
+        <figure className="landing-recording">
+          <img
+            src={`${import.meta.env.BASE_URL}demo/add-a-song.webp`}
+            width={720}
+            height={623}
+            alt="Adding Amazing Grace in R4E ChordPro: typing the title and lyrics, reviewing the syllables, tapping chords onto each line, then transposing the printed chart from G to A."
+          />
+        </figure>
+      </section>
+
       <section className="landing-demo" aria-labelledby="landing-demo-title">
         <div className="landing-section-head">
           <h2 id="landing-demo-title">Try it on a real chart</h2>

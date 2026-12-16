@@ -2357,6 +2357,22 @@ button.landing-cta {
   margin: 0 auto;
 }
 
+.landing-recording {
+  margin: 0 auto;
+  max-width: 720px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: var(--page-shadow);
+  background: var(--paper);
+}
+
+.landing-recording img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 .landing-demo-panel {
   padding: 16px;
   overflow-x: auto;
