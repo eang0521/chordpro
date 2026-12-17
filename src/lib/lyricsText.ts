@@ -1,6 +1,6 @@
 import type { ArrangementEntry, Block, SectionType } from '../types';
 import type { BlockMap } from './arrangement';
-import { shownSectionName } from './sectionNames';
+import { isSlidesOnly, shownSectionName } from './sectionNames';
 
 export interface LyricsTextOptions {
   /** A line naming each section ("Verse 1", "Chorus") before its lyrics. */
@@ -48,14 +48,15 @@ export interface LyricSection {
   lines: string[];
 }
 
-/** A song's sections with words, in the order they're sung (each once, unless `repeats`). */
+/** A song's sections with words, in the order they're sung (each once, unless `repeats`). Slides-only
+ * sections (a short chorus only the slides show) are left out, as on the chart. */
 export function lyricSections(blocks: BlockMap, arrangement: ArrangementEntry[], options: LyricsTextOptions): LyricSection[] {
   const sections: LyricSection[] = [];
   const seen = new Set<string>();
   for (const entry of arrangement) {
     if (typeof entry !== 'string') continue; // a key change
     const block = blocks[entry];
-    if (!block) continue;
+    if (!block || isSlidesOnly(block)) continue;
     if (!options.repeats && seen.has(entry)) continue;
     seen.add(entry);
     const lines = lyricLines(block);
