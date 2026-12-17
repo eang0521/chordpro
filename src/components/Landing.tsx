@@ -107,7 +107,7 @@ const FEATURES = [
 
 const FAQ = [
   {
-    q: 'Is R4E ChordPro free?',
+    q: 'Is R4E Worship free?',
     a: 'Yes. Making, printing and downloading chord charts is free, and you can start without an account.',
   },
   {
@@ -116,7 +116,7 @@ const FAQ = [
   },
   {
     q: 'What is ChordPro?',
-    a: 'ChordPro is a plain-text format for songs with chords, where each chord is written in square brackets just before the syllable it falls on, like A[G]mazing. Most chord chart apps can read it. R4E ChordPro writes it for you, and can import charts you already have in it.',
+    a: 'ChordPro is a plain-text format for songs with chords, where each chord is written in square brackets just before the syllable it falls on, like A[G]mazing. Most chord chart apps can read it. R4E Worship writes it for you, and can import charts you already have in it.',
   },
   {
     q: 'Can I print on half sheets?',
@@ -275,7 +275,7 @@ export function Landing({ draftTitle, onStart, onBrowse, onSignIn }: Props) {
       </section>
 
       <footer className="landing-footer hint">
-        R4E ChordPro &middot; Rehearsing for Eternity
+        R4E Worship &middot; Rehearsing for Eternity
       </footer>
     </main>
   );

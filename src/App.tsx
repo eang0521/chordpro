@@ -597,12 +597,12 @@ function App() {
           {showLanding ? (
             <div className="app-brand" title="Rehearsing for Eternity">
               <img className="app-logo" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />
-              R4E ChordPro
+              R4E Worship
             </div>
           ) : (
             <h1 className="app-brand" title="Rehearsing for Eternity">
               <img className="app-logo" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" />
-              R4E ChordPro
+              R4E Worship
             </h1>
           )}
           <div className="header-right">

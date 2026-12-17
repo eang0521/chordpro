@@ -1,6 +1,6 @@
 # Setting up accounts and the song library (Supabase)
 
-R4E ChordPro (Rehearsing for Eternity) is a static site, hosted on Vercel. Signed-in
+R4E Worship (Rehearsing for Eternity) is a static site, hosted on Vercel. Signed-in
 users' songs live in a Supabase project that the browser talks to directly; row-level security
 keeps each person's songs private.
 Until the project's URL and key are filled in (step 5), the app runs signed-out only, exactly as
