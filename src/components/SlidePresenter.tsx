@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { SLIDE_CREDIT_PT, SLIDE_FONT_PT, SLIDE_TITLE_PT, setSlides, slideFontSize, type Slide, type SlideSong } from '../lib/slides';
-import { SLIDE_STYLE_PRESETS, presetOf, useSlideStyle, type SlideStyle } from '../hooks/useSlideStyle';
+import { SLIDE_STYLE_PRESETS, presetOf, useSlideStyle, useUploadedPicture, type SlideStyle } from '../hooks/useSlideStyle';
+import { SLIDE_BACKGROUNDS, UPLOADED_IMAGE, backdropOf, builtInImage, shrinkPicture } from '../lib/slideBackgrounds';
 import { MenuPanel } from './RowMenu';
 
 /** Whether a color is light, to tell which way to shade a picture behind it. */
@@ -12,25 +12,25 @@ function isLight(hex: string): boolean {
   return 0.299 * r + 0.587 * g + 0.114 * b > 150;
 }
 
-function backgroundOf(style: SlideStyle): CSSProperties {
-  if (!style.image) return { backgroundColor: style.background, color: style.text };
-  // Shaded toward the background so the words read over any picture.
-  const shade = isLight(style.text) ? 'rgba(0, 0, 0, 0.45)' : 'rgba(255, 255, 255, 0.55)';
-  return {
-    backgroundColor: style.background,
-    color: style.text,
-    backgroundImage: `linear-gradient(${shade}, ${shade}), url("${style.image.replace(/"/g, '%22')}")`,
-    backgroundSize: 'cover',
-    backgroundPosition: 'center',
-  };
-}
-
 /**
  * One slide as the room sees it. Its words size themselves to the slide (container units), so the
  * same slide works as a thumbnail, a preview and the full screen. Lyrics are one size on every
  * slide (SLIDE_FONT_PT); the slides are made so their lines fit across at it.
  */
-export function SlideView({ slide, style, black, fill }: { slide: Slide | undefined; style: SlideStyle; black?: boolean; fill?: boolean }) {
+export function SlideView({
+  slide,
+  style,
+  backdrop,
+  black,
+  fill,
+}: {
+  slide: Slide | undefined;
+  style: SlideStyle;
+  /** The picture behind the words (a CSS background-image), shown blurred. */
+  backdrop?: string;
+  black?: boolean;
+  fill?: boolean;
+}) {
   let content = null;
   if (slide && !black) {
     if (slide.kind === 'lyrics') {
@@ -57,7 +57,14 @@ export function SlideView({ slide, style, black, fill }: { slide: Slide | undefi
     }
   }
   return (
-    <div className={`slide ${fill ? 'slide-fill' : ''}`} style={black ? { backgroundColor: '#000' } : backgroundOf(style)}>
+    <div className={`slide ${fill ? 'slide-fill' : ''}`} style={black ? { backgroundColor: '#000' } : { backgroundColor: style.background, color: style.text }}>
+      {!black && backdrop && (
+        <>
+          <div className="slide-backdrop" style={{ backgroundImage: backdrop }} />
+          {/* Shaded toward the background, so the words read over any picture. */}
+          <div className="slide-shade" style={{ background: isLight(style.text) ? 'rgba(0, 0, 0, 0.45)' : 'rgba(255, 255, 255, 0.5)' }} />
+        </>
+      )}
       {content}
     </div>
   );
@@ -91,6 +98,20 @@ interface Props {
  */
 export function SlidePresenter({ title, songTitles, slides, onClose }: Props) {
   const [style, setStyle] = useSlideStyle();
+  const [uploaded, setUploaded] = useUploadedPicture();
+  const backdrop = backdropOf(style.image, uploaded);
+  const [pictureError, setPictureError] = useState(false);
+
+  async function upload(file: File | undefined) {
+    if (!file) return;
+    try {
+      setUploaded(await shrinkPicture(file));
+      setPictureError(false);
+      setStyle({ ...style, image: UPLOADED_IMAGE });
+    } catch {
+      setPictureError(true);
+    }
+  }
   const [index, setIndex] = useState(0);
   const [black, setBlack] = useState(false);
   // Presenting in this tab (full screen where the browser allows it).
@@ -278,7 +299,8 @@ export function SlidePresenter({ title, songTitles, slides, onClose }: Props) {
               value={preset?.id ?? 'custom'}
               onChange={(e) => {
                 const chosen = SLIDE_STYLE_PRESETS.find((p) => p.id === e.target.value);
-                if (chosen) setStyle(chosen.style);
+                // The colors only: the picture stays.
+                if (chosen) setStyle({ ...chosen.style, ...(style.image ? { image: style.image } : {}) });
               }}
             >
               {SLIDE_STYLE_PRESETS.map((p) => (
@@ -293,6 +315,40 @@ export function SlidePresenter({ title, songTitles, slides, onClose }: Props) {
             <span>Background</span>
             <input type="color" value={style.background} onChange={(e) => setStyle({ ...style, background: e.target.value })} />
           </label>
+          <label className="chart-line-spacing">
+            <span>Picture</span>
+            <select
+              className="chart-font-select"
+              value={backdrop ? style.image : ''}
+              onChange={(e) => {
+                const value = e.target.value;
+                const builtIn = SLIDE_BACKGROUNDS.find((b) => builtInImage(b.id) === value);
+                const { image: _old, ...rest } = style;
+                // A built-in picture brings the words' color that reads over it.
+                setStyle(value ? { ...rest, image: value, ...(builtIn ? { text: builtIn.text } : {}) } : rest);
+              }}
+            >
+              <option value="">None</option>
+              {SLIDE_BACKGROUNDS.map((b) => (
+                <option key={b.id} value={builtInImage(b.id)}>
+                  {b.name}
+                </option>
+              ))}
+              {uploaded && <option value={UPLOADED_IMAGE}>Your picture</option>}
+            </select>
+          </label>
+          <label className="secondary slides-upload" title="A photo of your own, shown blurred behind the words. Kept in this browser">
+            {uploaded ? 'Upload a different picture…' : 'Upload a picture…'}
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => {
+                void upload(e.target.files?.[0]);
+                e.target.value = '';
+              }}
+            />
+          </label>
+          {pictureError && <p className="hint library-error">Couldn&rsquo;t open that picture. Try a JPEG or PNG.</p>}
           <label className="chart-line-spacing slides-color">
             <span>Words</span>
             <input type="color" value={style.text} onChange={(e) => setStyle({ ...style, text: e.target.value })} />
@@ -327,11 +383,11 @@ export function SlidePresenter({ title, songTitles, slides, onClose }: Props) {
             Now: {current ? slideCaption(current) : ''}
             {black && ' (screen black)'}
           </div>
-          <SlideView slide={current} style={style} black={black} />
+          <SlideView slide={current} style={style} backdrop={backdrop} black={black} />
         </div>
         <div className="slides-side">
           <div className="slides-caption">Next: {slides[index + 1] ? slideCaption(slides[index + 1]) : 'End'}</div>
-          <SlideView slide={slides[index + 1]} style={style} />
+          <SlideView slide={slides[index + 1]} style={style} backdrop={backdrop} />
           <div className="slides-step">
             <button className="secondary" disabled={index === 0} onClick={prev}>
               &larr; Back
@@ -357,7 +413,7 @@ export function SlidePresenter({ title, songTitles, slides, onClose }: Props) {
             <div className="slides-grid">
               {group.items.map(({ slide, at }) => (
                 <button key={slide.key} className={`slides-thumb ${at === index ? 'slides-thumb-current' : ''}`} aria-current={at === index} onClick={() => go(at)}>
-                  <SlideView slide={slide} style={style} />
+                  <SlideView slide={slide} style={style} backdrop={backdrop} />
                   <span className="slides-thumb-caption">{slideCaption(slide)}</span>
                 </button>
               ))}
@@ -372,10 +428,10 @@ export function SlidePresenter({ title, songTitles, slides, onClose }: Props) {
         className={`slides-audience ${inTab ? 'slides-audience-shown' : ''}`}
         onClick={(e) => clickAudience(e, e.currentTarget.clientWidth)}
       >
-        {inTab && <SlideView slide={current} style={style} black={black} fill />}
+        {inTab && <SlideView slide={current} style={style} backdrop={backdrop} black={black} fill />}
       </div>
 
-      {popup && !popup.win.closed && createPortal(<SlideView slide={current} style={style} black={black} fill />, popup.root)}
+      {popup && !popup.win.closed && createPortal(<SlideView slide={current} style={style} backdrop={backdrop} black={black} fill />, popup.root)}
     </div>
   );
 }

@@ -2941,6 +2941,26 @@ button.demo-pause {
   border-radius: 3px;
 }
 
+/* A picture behind the words, blurred so it never competes with them. Sized to the slide, so a
+   thumbnail blurs as much as the screen; spread past the edges so the blur doesn't fade there. */
+.slide-backdrop {
+  position: absolute;
+  inset: -12cqw;
+  background-size: cover;
+  background-position: center;
+  filter: blur(4cqw) saturate(1.15);
+}
+
+.slide-shade {
+  position: absolute;
+  inset: 0;
+}
+
+.slide-lyrics,
+.slide-title-block {
+  position: relative;
+}
+
 .slide-fill {
   aspect-ratio: auto;
   height: 100%;
@@ -3005,6 +3025,25 @@ button.demo-pause {
 
 .slides-note {
   margin: 8px 16px 0;
+}
+
+label.slides-upload {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+label.slides-upload:hover {
+  background: var(--accent-dim);
+}
+
+.slides-upload input {
+  display: none;
 }
 
 .slides-color input[type='color'] {
