@@ -110,6 +110,7 @@ removeOldDrafts();
  *   #/sets, #/sets/<id>                        the user's sets, one set
  *   #/public, #/public/<id>                    the public songs, one of them
  *   #/set/<share token>                        a set shared by link
+ *   #/set/<share token>/lyrics (or /charts)    the same, opening on its lyrics (or charts): a booklet's QR code
  *   #/write                                    the signed-out editor (the song kept in this browser)
  * Anything else (no address, or a sign-in link's token) is the start: the introduction to the
  * site when signed out, My Songs when signed in. The user's own screens need them signed in.
@@ -122,7 +123,7 @@ type Route =
   | { kind: 'sets' }
   | { kind: 'set'; id: string }
   | { kind: 'public'; songId: string | null }
-  | { kind: 'sharedSet'; token: string };
+  | { kind: 'sharedSet'; token: string; view?: 'lyrics' | 'charts' };
 
 const ID = '([0-9a-z-]{8,})';
 const UUID = '([0-9a-f-]{36})';
@@ -137,7 +138,7 @@ function parseRoute(hash: string): Route {
   if (match('sets')) return { kind: 'sets' };
   if ((m = match(`sets/${ID}`))) return { kind: 'set', id: m[1] };
   if ((m = match(`public(?:/${UUID})?`))) return { kind: 'public', songId: m[1] ?? null };
-  if ((m = match(`set/${UUID}`))) return { kind: 'sharedSet', token: m[1] };
+  if ((m = match(`set/${UUID}(?:/(lyrics|charts))?`))) return { kind: 'sharedSet', token: m[1], ...(m[2] ? { view: m[2].toLowerCase() as 'lyrics' | 'charts' } : {}) };
   return { kind: 'home' };
 }
 
@@ -158,7 +159,7 @@ function routeHash(route: Route): string {
     case 'public':
       return route.songId ? `#/public/${route.songId}` : '#/public';
     case 'sharedSet':
-      return `#/set/${route.token}`;
+      return `#/set/${route.token}${route.view ? `/${route.view}` : ''}`;
   }
 }
 
@@ -698,7 +699,7 @@ function App() {
           />
         )}
 
-        {route.kind === 'sharedSet' && setStore && <SharedSetPage key={route.token} store={setStore} token={route.token} />}
+        {route.kind === 'sharedSet' && setStore && <SharedSetPage key={route.token} store={setStore} token={route.token} openView={route.view} />}
 
         {setStore && userId && route.kind === 'sets' && (
           <SetList store={setStore} songStore={songStore} onOpen={(id) => void go({ kind: 'set', id })} onNew={newSet} />

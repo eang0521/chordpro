@@ -1,6 +1,7 @@
 import type { SetSongDocument } from '../lib/setStore';
 import type { PrintOptions } from '../lib/pageLayout';
 import { ChordChartView } from './ChordChartView';
+import { setSongAnchor } from '../lib/setSongAnchor';
 
 const noop = () => {};
 
@@ -10,23 +11,25 @@ interface Props {
   /** The sheet every song is shown on, as the set's PDF prints them. Each song fits to the page,
    * or not, as it's set to. */
   printOptions: PrintOptions;
+  /** Each song's chart marked to jump to (see SetJumpBar). */
+  anchors?: boolean;
 }
 
 /** Every song in a set as its chart prints, one after another, as the set's PDF lays them out. */
-export function SetCharts({ songs, printOptions }: Props) {
+export function SetCharts({ songs, printOptions, anchors }: Props) {
   if (songs.length === 0) return null;
   // Keyed by song (and which time it comes up, for a song in the set twice), so a chart moves with
   // its song when the set is reordered rather than taking over another song's page breaks.
   const seen = new Map<string, number>();
   return (
     <div className="set-charts">
-      {songs.map((doc) => {
+      {songs.map((doc, i) => {
         if (!doc) return null;
         const n = (seen.get(doc.id) ?? 0) + 1;
         seen.set(doc.id, n);
         return (
+          <div key={`${doc.id}-${n}`} id={anchors ? setSongAnchor(i) : undefined}>
           <ChordChartView
-            key={`${doc.id}-${n}`}
             pagesOnly
             title={doc.title}
             songKey={doc.key}
@@ -43,6 +46,7 @@ export function SetCharts({ songs, printOptions }: Props) {
             credits={doc.credits}
             capo={doc.capo}
           />
+          </div>
         );
       })}
     </div>

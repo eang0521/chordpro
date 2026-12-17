@@ -76,7 +76,8 @@ export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capo
     if (booklet && bookOptions.qrCode && shareUrl) {
       const url = await shareUrl();
       if (!url) throw new Error("Couldn't turn on sharing for the QR code");
-      qrUrl = url;
+      // Opens on what the booklet is: a lyric book's on the lyrics, a chart booklet's on the charts.
+      qrUrl = `${url}/${lyrics ? 'lyrics' : 'charts'}`;
     }
     if (lyrics) {
       const { makeLyricBook } = await import('../lib/lyricBook');

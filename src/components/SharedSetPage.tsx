@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { KeyName } from '../types';
 import type { SetStore, SharedSet } from '../lib/setStore';
 import { inChartMode, shareSetUrl } from '../lib/setStore';
@@ -6,23 +6,31 @@ import { songKeysOf } from '../lib/chordChart';
 import { SongSheet } from './SongSheet';
 import { SetCharts } from './SetCharts';
 import { SetLyrics } from './SetLyrics';
-import { useSetView } from '../hooks/useSetView';
+import { useSetView, type SetView } from '../hooks/useSetView';
 import { CapoSelect } from './CapoControls';
 import { SetPrintPanel } from './SetPrintPanel';
 import { useSetPrintSettings } from '../hooks/useSetPrintSettings';
 import { usePageTitle } from '../hooks/usePageTitle';
+import { useMediaQuery } from '../hooks/useMediaQuery';
+import { useWakeLock } from '../hooks/useWakeLock';
+import { SetJumpBar } from './SetJumpBar';
 
 interface Props {
   store: SetStore;
   token: string;
+  /** Lyrics or charts to open on, as a booklet's QR code asks; otherwise as this viewer last chose. */
+  openView?: SetView;
 }
+
+// A phone: the set's list and printing fold away, and a bar to jump between songs stays on top.
+const PHONE = '(max-width: 700px)';
 
 /**
  * A set opened from its share link, read-only: its songs in order, each in the set's key, as
  * one PDF or one chart at a time. Changing a song's key, font or spacing here only changes what
- * you see; nothing is saved.
+ * you see; nothing is saved. On a phone, it's set up for reading along: see PHONE.
  */
-export function SharedSetPage({ store, token }: Props) {
+export function SharedSetPage({ store, token, openView }: Props) {
   const [set, setSet] = useState<SharedSet | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<number | null>(null);
@@ -31,6 +39,16 @@ export function SharedSetPage({ store, token }: Props) {
   const { capoCharts, setCapoCharts, printOptions, setPrintOptions } = useSetPrintSettings();
   const [view, setView] = useSetView();
   usePageTitle(set ? set.name.trim() || 'Untitled set' : null);
+  const phone = useMediaQuery(PHONE);
+  const titles = useMemo(() => set?.songs.map((s) => s.title) ?? [], [set]);
+  // Reading along on a phone: the screen stays on.
+  useWakeLock(phone && !!set && open === null);
+
+  useEffect(() => {
+    if (openView) setView(openView);
+    // Once, as the link opens: later switches are the viewer's own.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -95,8 +113,8 @@ export function SharedSetPage({ store, token }: Props) {
     );
   }
 
-  return (
-    <div>
+  const designer = (
+    <>
       <div className="panel library">
         <div className="library-header">
           <h2>{set.name.trim() || 'Untitled set'}</h2>
@@ -142,11 +160,33 @@ export function SharedSetPage({ store, token }: Props) {
         printOptions={printOptions}
         onPrintOptionsChange={setPrintOptions}
       />
-      {view === 'lyrics' ? (
-        <SetLyrics songs={set.songs} />
-      ) : (
-        <SetCharts songs={inChartMode(set.songs, capoCharts)} printOptions={printOptions} />
-      )}
+    </>
+  );
+  const songs =
+    view === 'lyrics' ? (
+      <SetLyrics songs={set.songs} anchors={phone} />
+    ) : (
+      <SetCharts songs={inChartMode(set.songs, capoCharts)} printOptions={printOptions} anchors={phone} />
+    );
+
+  if (!phone)
+    return (
+      <div>
+        {designer}
+        {songs}
+      </div>
+    );
+  return (
+    <div>
+      <details className="panel shared-set-details">
+        <summary>
+          {set.name.trim() || 'Untitled set'}
+          <span className="hint"> &middot; set list &amp; printing</span>
+        </summary>
+        {designer}
+      </details>
+      <SetJumpBar titles={titles} view={view} onViewChange={setView} />
+      {songs}
     </div>
   );
 }

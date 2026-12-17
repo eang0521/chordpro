@@ -5,6 +5,7 @@ import type { BlockMap } from '../lib/arrangement';
 import type { SetView } from '../hooks/useSetView';
 import { setLyricsText, songLyricsText, type LyricsTextOptions } from '../lib/lyricsText';
 import { useLyricsOptions } from '../hooks/useLyricsOptions';
+import { setSongAnchor } from '../lib/setSongAnchor';
 
 /** Which copy button last worked ('all' or a song's position), shown as "Copied" for a moment. */
 type CopiedTarget = 'all' | number | null;
@@ -22,7 +23,7 @@ interface LyricsSong {
  * A set's songs (or one song, `single`) as plain lyrics, no chords, in order: for whoever puts the
  * words on screen, to copy into their slide software one song at a time or the whole set at once.
  */
-export function SetLyrics({ songs, single }: { songs: (LyricsSong | null)[]; single?: boolean }) {
+export function SetLyrics({ songs, single, anchors }: { songs: (LyricsSong | null)[]; single?: boolean; anchors?: boolean }) {
   const [options, setOptions] = useLyricsOptions();
   const [copied, setCopied] = useState<CopiedTarget>(null);
   const [copyFailed, setCopyFailed] = useState(false);
@@ -84,7 +85,7 @@ export function SetLyrics({ songs, single }: { songs: (LyricsSong | null)[]; sin
 
       {lyrics.map((song, i) =>
         song ? (
-          <section key={i} className="set-lyrics-song">
+          <section key={i} className="set-lyrics-song" id={anchors ? setSongAnchor(i) : undefined}>
             {!single && (
             <div className="set-lyrics-song-header">
               <h3>
