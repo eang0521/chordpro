@@ -292,14 +292,14 @@ async function addSongPages(
       } else {
         let lineTop = top + item.gapBefore;
         if (item.lines.length === 0 && item.label) {
-          draw(page, item.label.toUpperCase(), MARGIN_SIDE, baselineIn(lineTop, lyricLine, labelSize), labelSize, 'bold');
+          draw(page, item.label, MARGIN_SIDE, baselineIn(lineTop, lyricLine, labelSize), labelSize, 'bold');
         }
         item.lines.forEach((line, li) => {
           if (isChordOnly(line)) {
             const baseline = baselineIn(lineTop, lyricLine, chordSize);
             line.chords.forEach((c) => draw(page, c.label, MARGIN_SIDE + labelCol + c.offsetPt, baseline, chordSize, 'italic'));
             if (li === 0 && item.label) {
-              draw(page, item.label.toUpperCase(), MARGIN_SIDE, baselineIn(lineTop, lyricLine, labelSize), labelSize, 'bold');
+              draw(page, item.label, MARGIN_SIDE, baselineIn(lineTop, lyricLine, labelSize), labelSize, 'bold');
             }
             lineTop += lyricLine;
             return;
@@ -310,7 +310,7 @@ async function addSongPages(
             lineTop += chordLine;
           }
           if (li === 0 && item.label) {
-            draw(page, item.label.toUpperCase(), MARGIN_SIDE, baselineIn(lineTop, lyricLine, labelSize), labelSize, 'bold');
+            draw(page, item.label, MARGIN_SIDE, baselineIn(lineTop, lyricLine, labelSize), labelSize, 'bold');
           }
           draw(page, line.lyricLine, MARGIN_SIDE + labelCol + (line.indentPt ?? 0), baselineIn(lineTop, lyricLine, LYRIC_SIZE_PT), LYRIC_SIZE_PT, 'bold');
           lineTop += lyricLine;

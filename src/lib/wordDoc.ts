@@ -2,7 +2,7 @@ import type { IRunOptions, Paragraph } from 'docx';
 import type { ArrangementEntry, KeyName, SongCredits } from '../types';
 import type { BlockMap } from './arrangement';
 import { PAGE_FIT_SLACK_PT, TITLE_LINE_PT, fitChartSpacing, layoutChartItems } from './chartLayout';
-import { buildChartRows, capoShapeKey, continuedTitle, groupIntoSections, isChordOnly, keyHeaderText, layoutLine } from './chordChart';
+import { capoShapeKey, chartSections, continuedTitle, isChordOnly, keyHeaderText, layoutLine } from './chordChart';
 import { fetchFontFile, getChordFontOption, loadChordFont } from './chordFonts';
 import { embedFontStyles } from './docxFonts';
 import { creditLines } from './credits';
@@ -56,7 +56,7 @@ export async function generateWordDoc(
   await loadChordFont(font); // measuring chord positions needs the real font loaded
   // With a capo, the chords are spelled as the shapes the guitarist plays.
   const shapeKey = capoShapeKey(key, capo);
-  const sections = groupIntoSections(buildChartRows(blocks, arrangement, shapeKey));
+  const { sections } = chartSections(blocks, arrangement, shapeKey);
   const measure = measureInFont(font.wordFont);
   const labelCol = labelColumnTwips(sections.map((s) => s.label), measure);
   const lyricWidthPt = (CONTENT_WIDTH_TWIPS - labelCol) / 20;
@@ -76,7 +76,7 @@ export async function generateWordDoc(
     lineRule: LineRuleType.EXACT,
   });
   const labelRun = (label: string) =>
-    new TextRun({ text: label, bold: true, allCaps: true, size: halfPt(LABEL_SIZE_PT), font: font.wordFont });
+    new TextRun({ text: label, bold: true, size: halfPt(LABEL_SIZE_PT), font: font.wordFont });
   const lyricRun = (text: string) =>
     new TextRun({ text: text || ' ', bold: true, size: halfPt(LYRIC_SIZE_PT), font: font.wordFont });
 

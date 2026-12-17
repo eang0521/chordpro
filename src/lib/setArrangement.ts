@@ -16,19 +16,6 @@ export interface EntryArrangement {
   chorusOnce?: boolean;
 }
 
-/** A section sung only when a set's order has it (an extra short chorus, say): one named with
- * "(optional)" at the end, or starting with "Optional". The song's own page shows it, labelled so. */
-export function isOptionalSection(block: Block): boolean {
-  return /\(\s*optional\s*\)\s*$|^\s*optional\b/i.test(block.label);
-}
-
-/** The arrangement without its optional sections, as a set plays the song unless its own order
- * has them; all of it if those are all there is. */
-export function withoutOptional(blocks: BlockMap, arrangement: ArrangementEntry[]): ArrangementEntry[] {
-  const kept = arrangement.filter((e) => isKeyChange(e) || !blocks[e] || !isOptionalSection(blocks[e]));
-  return blockIdsOf(kept).length > 0 ? kept : arrangement;
-}
-
 /** An arrangement as stored with a set entry, or undefined if it isn't one. */
 export function readArrangement(value: unknown): ArrangementEntry[] | undefined {
   if (!Array.isArray(value)) return undefined;
@@ -41,11 +28,11 @@ export function readArrangement(value: unknown): ArrangementEntry[] | undefined 
 }
 
 /** The set's arrangement for the song, without any section the song no longer has; the song's own
- * (less its optional sections) when the set has none (or none of its sections are left). */
+ * when the set has none (or none of its sections are left). */
 export function arrangementInSet(blocks: BlockMap, songArrangement: ArrangementEntry[], custom: ArrangementEntry[] | undefined): ArrangementEntry[] {
-  if (!custom) return withoutOptional(blocks, songArrangement);
+  if (!custom) return songArrangement;
   const kept = custom.filter((e) => isKeyChange(e) || !!blocks[e]);
-  return blockIdsOf(kept).length > 0 ? kept : withoutOptional(blocks, songArrangement);
+  return blockIdsOf(kept).length > 0 ? kept : songArrangement;
 }
 
 /** The song's sections in the order its own arrangement first plays them: what can go in a set's. */
@@ -58,8 +45,7 @@ export function songSections(blocks: BlockMap, songArrangement: ArrangementEntry
 export function sectionsLeftOut(blocks: BlockMap, songArrangement: ArrangementEntry[], custom: ArrangementEntry[] | undefined): Block[] {
   if (!custom) return [];
   const used = new Set(blockIdsOf(arrangementInSet(blocks, songArrangement, custom)));
-  // An optional section left out is just not sung, as it would be anyway.
-  return songSections(blocks, songArrangement).filter((b) => !used.has(b.id) && !isOptionalSection(b));
+  return songSections(blocks, songArrangement).filter((b) => !used.has(b.id));
 }
 
 /** A section's words, to tell when two choruses are the same one written out twice. */

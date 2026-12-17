@@ -20,6 +20,7 @@ import {
 import { SLIDE_STYLE_PRESETS, presetOf, useSlideStyle, useUploadedPicture, type SlideStyle } from '../hooks/useSlideStyle';
 import { SLIDE_BACKGROUNDS, UPLOADED_IMAGE, backdropOf, builtInImage, shrinkPicture } from '../lib/slideBackgrounds';
 import { MenuPanel } from './RowMenu';
+import { shownSectionName } from '../lib/sectionNames';
 import type { Block, SectionSlideEdit } from '../types';
 
 /** Whether a color is light, to tell which way to shade a picture behind it. */
@@ -672,7 +673,7 @@ function SectionSlideEditor({
   const made = useMemo(() => madeSectionText(block), [block]);
   const text = state === 'edited' && edits?.[block.id] ? edits[block.id].text : made;
   const slides = useMemo(() => sectionPreview(block, text), [block, text]);
-  const name = block.label.trim() || 'Untitled section';
+  const name = shownSectionName(block.label) || 'Untitled section';
 
   return (
     <section className="slides-section">

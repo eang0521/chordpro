@@ -4,8 +4,8 @@ import type { BlockMap } from '../lib/arrangement';
 import { blockIdsOf, isKeyChange, keyShiftBefore, makeKeyChange, moveArrangementItem, removeArrangementItem, unlinkArrangementItem } from '../lib/arrangement';
 import { makeInstrumentalBlock } from '../lib/chordSlots';
 import { semitonesBetween, transposeKey } from '../lib/musicTheory';
-import { isOptionalSection, songSections } from '../lib/setArrangement';
-import { OPTIONAL_SUFFIX_RE } from '../lib/syllables';
+import { songSections } from '../lib/setArrangement';
+import { isSlidesOnly, withSlidesOnly } from '../lib/sectionNames';
 import { KeySelect } from './KeySelect';
 import { TagForm } from './TagForm';
 import { useEscapeKey } from '../hooks/useEscapeKey';
@@ -54,11 +54,6 @@ const TYPE_OPTIONS: { value: SectionType; label: string }[] = [
 const typeName = (type: SectionType) => TYPE_OPTIONS.find((o) => o.value === type)?.label ?? 'Section';
 const blockName = (block: Block) => block.label.trim() || typeName(block.type);
 
-/** A section's name marked optional (sung only when a set's order has it), or not. */
-function optionalLabel(block: Block, optional: boolean): string {
-  const plain = block.label.replace(OPTIONAL_SUFFIX_RE, '').replace(/^\s*optional\s+/i, '').trim();
-  return optional ? `${plain || typeName(block.type)} (optional)` : plain;
-}
 
 function previewText(block: Block): string {
   if (block.syllables.every((s) => s.isChordSlot)) return '(chords only)';
@@ -380,13 +375,13 @@ export function ArrangementEditor({ blocks, arrangement, songKey, onChange, onCl
                         </option>
                       ))}
                     </select>
-                    <label className="arr-check" title="Sets leave it out unless their own order has it, like an extra short chorus. The song's page still shows it">
+                    <label className="arr-check" title="Only on the slides, left off the chart: a short chorus before a repeat, say">
                       <input
                         type="checkbox"
-                        checked={isOptionalSection(selectedBlock)}
-                        onChange={(e) => updateBlock(selectedBlock.id, { label: optionalLabel(selectedBlock, e.target.checked) })}
+                        checked={isSlidesOnly(selectedBlock)}
+                        onChange={(e) => updateBlock(selectedBlock.id, { label: withSlidesOnly(selectedBlock.label, e.target.checked, typeName(selectedBlock.type)) })}
                       />
-                      Optional
+                      Slides only
                     </label>
                   </div>
                 )}

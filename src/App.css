@@ -696,10 +696,10 @@ button.secondary.chart-toggle-active:hover:not(:disabled) {
 }
 
 .chart-section-label {
-  /* Smaller on a half sheet (--label-shrink); likewise chords and the key below. */
+  /* Smaller on a half sheet (--label-shrink); likewise chords and the key below. Its name comes
+   * already in capitals (see sectionNames.ts), keeping a repeat count's "x" small. */
   font-size: calc(0.857em * var(--label-shrink, 1));
   font-weight: 700;
-  text-transform: uppercase;
 }
 
 .chart-section-row.chart-gap-section {

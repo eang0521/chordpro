@@ -238,7 +238,7 @@ function songGroups(
 
   const groups: Group[] = sections.map((section, s) => {
     const group: Group = s > 0 ? [{ kind: 'gap', height: sectionGap }] : [];
-    if (section.name && !labels) group.push({ kind: 'name', text: section.name.toUpperCase() });
+    if (section.name && !labels) group.push({ kind: 'name', text: section.name });
     let label = labels && section.name ? shortLabel(section.name) : undefined;
     for (let i = 0; i < section.lines.length; i++) {
       let text = section.lines[i];

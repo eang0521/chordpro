@@ -2,6 +2,7 @@ import type { ArrangementEntry, Block, SectionSlideEdit, SongCredits, SongSlideE
 import type { BlockMap } from './arrangement';
 import { creditLines } from './credits';
 import { lyricLines } from './lyricsText';
+import { shownSectionName } from './sectionNames';
 
 /** The most lyric lines one slide holds. */
 export const MAX_SLIDE_LINES = 4;
@@ -230,7 +231,7 @@ export function songSections(song: Pick<SlideSong, 'blocks' | 'arrangement'>): B
 
 /** A section's slides as edited text, shown as slides (for previews). */
 export function sectionPreview(block: Block, text: string, songIndex = 0): LyricSlide[] {
-  return piecesOf(text).map((lines, i) => ({ kind: 'lyrics', key: `${songIndex}-${block.id}-${i}`, song: songIndex, section: block.label.trim(), group: 0, lines }));
+  return piecesOf(text).map((lines, i) => ({ kind: 'lyrics', key: `${songIndex}-${block.id}-${i}`, song: songIndex, section: shownSectionName(block.label), group: 0, lines }));
 }
 
 /**
@@ -263,7 +264,7 @@ function lyricSlides(song: SlideSong, songIndex: number): LyricSlide[] {
     const times = Math.max(1, block.repeat ?? 1);
     for (let time = 0; time < times; time++, group++) {
       pieces.forEach((lines, i) =>
-        slides.push({ kind: 'lyrics', key: `${songIndex}-${occurrence}-${time}-${i}`, song: songIndex, section: block.label.trim(), group, lines }),
+        slides.push({ kind: 'lyrics', key: `${songIndex}-${occurrence}-${time}-${i}`, song: songIndex, section: shownSectionName(block.label), group, lines }),
       );
     }
   });

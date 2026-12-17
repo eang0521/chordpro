@@ -98,18 +98,19 @@ function classifySectionType(keyword: string): SectionType {
 // a number: a lone "V" could be a lyric, and there's no "c2" for Chorus 2, since C2 is a chord.
 const VERSE_SHORTHAND_RE = /^vs?\.?\s*(\d+)\s*[.:]?$/i;
 
-/** "(optional)" ending a section's name. */
-export const OPTIONAL_SUFFIX_RE = /\s*\(\s*optional\s*\)\s*$/i;
+// A note in brackets after a section's name: "Chorus (short)", "Chorus (slides only)". Not a repeat
+// count ("Bridge (3x)"), handled below.
+const NOTE_SUFFIX_RE = /\s*\(\s*(?!\d+\s*[x×]\s*\)|[x×]\s*\d+\s*\))[^()]*[A-Za-z][^()]*\)\s*$/i;
 
 /** The section a heading line names ("Verse 2", "[Pre-Chorus]", "Intro/Turn"), or null for a line
  * that isn't one. */
 export function detectSectionHeader(line: string): { type: SectionType; label: string } | null {
-  // "(optional)" at the end marks a section that's only sung when a set's order has it (see
-  // isOptionalSection): it stays on the name, outside any brackets around the rest.
-  const optional = OPTIONAL_SUFFIX_RE.exec(line.trim());
-  if (optional) {
-    const header = detectSectionHeader(line.trim().slice(0, optional.index));
-    return header && { ...header, label: `${header.label} (optional)` };
+  // A note at the end stays on the name, outside any brackets around the rest: the chart leaves
+  // it off, and "(slides only)" keeps the section off the chart (see isSlidesOnly).
+  const note = NOTE_SUFFIX_RE.exec(line.trim());
+  if (note && note.index > 0) {
+    const header = detectSectionHeader(line.trim().slice(0, note.index));
+    return header && { ...header, label: `${header.label} ${note[0].trim()}` };
   }
   // Brackets around the whole heading go, but not the ")" closing a repeat count ("Bridge (3x)").
   const trimmed = line.trim();

@@ -230,7 +230,7 @@ export function measureInFont(fontFamily: string): TextMeasure {
 
 /** Width of the section-label column for a song: at least 1in, wider if a label needs it. */
 export function labelColumnTwips(labels: string[], measure: TextMeasure, minTwips = MIN_LABEL_COLUMN_TWIPS): number {
-  const widest = Math.max(0, ...labels.map((l) => measure(l.toUpperCase(), LABEL_SIZE_PT, 'bold')));
+  const widest = Math.max(0, ...labels.map((l) => measure(l, LABEL_SIZE_PT, 'bold')));
   return Math.max(minTwips, Math.ceil(widest * 20) + LABEL_GAP_TWIPS);
 }
 

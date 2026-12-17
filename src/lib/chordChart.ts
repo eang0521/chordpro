@@ -3,7 +3,8 @@ import { transposeKey } from './musicTheory';
 import { BEAT_MARK, chordMarkLabel } from './chordSlots';
 import { buildRows } from './lyricRows';
 import type { BlockMap } from './arrangement';
-import { deriveFlatSyllables } from './arrangement';
+import { blockIdsOf, deriveFlatSyllables, isKeyChange } from './arrangement';
+import { casedSectionName, chartSectionName, isSlidesOnly } from './sectionNames';
 import type { TextMeasure } from './pageLayout';
 import { CHORD_SIZE_PT, LYRIC_SIZE_PT } from './pageLayout';
 
@@ -166,6 +167,13 @@ export function collapseVerseChords(sections: DocSection[]): CollapsedSections {
   return { sections: collapsed, differing, firstVerse: first.label || 'the first verse' };
 }
 
+/** The arrangement without its slides-only sections (a short chorus only the slides show), unless
+ * that would leave nothing to print. */
+export function chartArrangement(blocks: BlockMap, arrangement: ArrangementEntry[]): ArrangementEntry[] {
+  const kept = arrangement.filter((e) => isKeyChange(e) || !blocks[e] || !isSlidesOnly(blocks[e]));
+  return blockIdsOf(kept).length > 0 ? kept : arrangement;
+}
+
 /** The chart's sections as they print, with the verse chords collapsed when `collapse` is set. */
 export function chartSections(
   blocks: BlockMap,
@@ -173,7 +181,9 @@ export function chartSections(
   key: KeyName,
   collapse = false,
 ): CollapsedSections {
-  const sections = groupIntoSections(buildChartRows(blocks, arrangement, key));
+  const sections = groupIntoSections(buildChartRows(blocks, chartArrangement(blocks, arrangement), key)).map((s) =>
+    s.label ? { ...s, label: chartSectionName(s.label) } : s,
+  );
   return collapse ? collapseVerseChords(sections) : { sections, differing: [], firstVerse: '' };
 }
 
@@ -213,7 +223,7 @@ export function shortSectionLabel(label: string): string {
 
 /** The sections with their labels shortened (see shortSectionLabel). */
 export function withShortLabels(sections: DocSection[]): DocSection[] {
-  return sections.map((s) => (s.label ? { ...s, label: shortSectionLabel(s.label) } : s));
+  return sections.map((s) => (s.label ? { ...s, label: casedSectionName(shortSectionLabel(s.label)) } : s));
 }
 
 export interface SectionDisplayRow {

@@ -1,5 +1,6 @@
 import type { ArrangementEntry, Block } from '../types';
 import type { BlockMap } from './arrangement';
+import { shownSectionName } from './sectionNames';
 
 export interface LyricsTextOptions {
   /** A line naming each section ("Verse 1", "Chorus") before its lyrics. */
@@ -58,7 +59,7 @@ export function lyricSections(blocks: BlockMap, arrangement: ArrangementEntry[],
     seen.add(entry);
     const lines = lyricLines(block);
     if (lines.length === 0) continue;
-    sections.push({ name: options.sectionNames ? block.label.trim() : '', lines });
+    sections.push({ name: options.sectionNames ? shownSectionName(block.label) : '', lines });
   }
   return sections;
 }
