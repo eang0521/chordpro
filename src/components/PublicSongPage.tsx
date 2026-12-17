@@ -9,6 +9,7 @@ import { SongSheet } from './SongSheet';
 import { VersionPicker } from './VersionPicker';
 import { RowMenu } from './RowMenu';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 interface Props {
   store: PublicSongStore;
@@ -43,6 +44,7 @@ export function PublicSongPage({ store, id, userId, onBack, onCopyToLibrary, onE
   const [confirmRemove, setConfirmRemove] = useState(false);
   useEscapeKey(confirmRemove ? () => setConfirmRemove(false) : null);
   const [removeFailed, setRemoveFailed] = useState(false);
+  usePageTitle(song ? song.doc.title.trim() || 'Untitled' : null);
 
   useEffect(() => {
     let cancelled = false;

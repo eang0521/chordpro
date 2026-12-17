@@ -10,6 +10,7 @@ import { useSetView } from '../hooks/useSetView';
 import { CapoSelect } from './CapoControls';
 import { SetPrintPanel } from './SetPrintPanel';
 import { useSetPrintSettings } from '../hooks/useSetPrintSettings';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 interface Props {
   store: SetStore;
@@ -29,6 +30,7 @@ export function SharedSetPage({ store, token }: Props) {
   // this browser last printed a set.
   const { capoCharts, setCapoCharts, printOptions, setPrintOptions } = useSetPrintSettings();
   const [view, setView] = useSetView();
+  usePageTitle(set ? set.name.trim() || 'Untitled set' : null);
 
   useEffect(() => {
     let cancelled = false;

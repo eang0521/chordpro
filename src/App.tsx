@@ -56,6 +56,7 @@ import { rememberVersion, type VersionRef } from './lib/lastVersion';
 import { useAuth, signOut, usePasswordRecovery } from './hooks/useAuth';
 import { useAutosave } from './hooks/useAutosave';
 import { useEscapeKey } from './hooks/useEscapeKey';
+import { usePageTitle } from './hooks/usePageTitle';
 import './App.css';
 
 const songStore = supabase ? createSupabaseSongStore(supabase) : null;
@@ -564,6 +565,23 @@ function App() {
   const showLanding = route.kind === 'home' && (auth.status === 'signedOut' || auth.status === 'disabled');
   const showEditor = auth.status !== 'loading' && (userId ? editingLibrarySong : !publicScreen && !showLanding && source === 'local');
   const draftTitle = source === 'local' && !isBlankSong(song) ? title.trim() : null;
+  // The browser tab names the screen. A set, a public song and a shared set name themselves, as
+  // only they know the name; undefined leaves the tab to them.
+  const pageTitle: string | null | undefined =
+    route.kind === 'set' || route.kind === 'sharedSet' || (route.kind === 'public' && route.songId)
+      ? undefined
+      : showEditor && !userId
+        ? title.trim() || null
+        : route.kind === 'library'
+          ? 'Your songs'
+          : route.kind === 'sets'
+            ? 'Sets'
+            : route.kind === 'public'
+              ? 'Public songs'
+              : route.kind === 'song' && libraryOpen
+                ? title.trim() || 'Untitled'
+                : null;
+  usePageTitle(pageTitle);
 
   function toggleMenu(open = !menuOpen) {
     setMenuOpen(open);

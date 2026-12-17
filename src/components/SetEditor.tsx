@@ -17,6 +17,7 @@ import { RowMenu } from './RowMenu';
 import { ArrangementEditor } from './ArrangementEditor';
 import { arrangementInSet, sectionsLeftOut } from '../lib/setArrangement';
 import { useSetPrintSettings } from '../hooks/useSetPrintSettings';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 interface Props {
   setStore: SetStore;
@@ -46,6 +47,7 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
   // and the sheet every song prints on: as this browser last printed a set.
   const { capoCharts, setCapoCharts, printOptions, setPrintOptions } = useSetPrintSettings();
   const [view, setView] = useSetView();
+  usePageTitle(set ? set.name.trim() || 'Untitled set' : null);
   const save = useCallback((s: SongSet) => setStore.save(s), [setStore]);
   const autosave = useAutosave(set, save);
   // Leaving some other way than Back (the menu, say) still saves the last change.

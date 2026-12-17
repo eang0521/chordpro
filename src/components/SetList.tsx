@@ -141,7 +141,14 @@ export function SetList({ store, songStore, onOpen, onNew }: Props) {
   return (
     <div className="panel library">
       <div className="library-header">
-        <h2>Your sets</h2>
+        <h2>
+          Your sets{' '}
+          {sets && sets.length > 0 && (
+            <span className="library-count">
+              {sets.length} {sets.length === 1 ? 'set' : 'sets'}
+            </span>
+          )}
+        </h2>
         <div className="library-header-actions">
           {sets && sets.length > 1 && (
             <label className="library-sort">

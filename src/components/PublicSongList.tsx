@@ -75,7 +75,16 @@ export function PublicSongList({ store }: Props) {
   return (
     <div className="panel library">
       <div className="library-header">
-        <h2>Public songs</h2>
+        <h2>
+          Public songs{' '}
+          {/* As on Your songs: songs as listed (a song's versions count once), then the versions. */}
+          {rows && songs && rows.length > 0 && (
+            <span className="library-count">
+              {rows.length} {rows.length === 1 ? 'song' : 'songs'}
+              {songs.length > rows.length && ` · ${songs.length} versions`}
+            </span>
+          )}
+        </h2>
         {songs && songs.length > 0 && (
           <input
             className="public-search"
