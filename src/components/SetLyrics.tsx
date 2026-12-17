@@ -6,6 +6,7 @@ import type { SetView } from '../hooks/useSetView';
 import { setLyricsText, songLyricsText, type LyricsTextOptions } from '../lib/lyricsText';
 import { useLyricsOptions } from '../hooks/useLyricsOptions';
 import { setSongAnchor } from '../lib/setSongAnchor';
+import { MenuPanel } from './RowMenu';
 
 /** Which copy button last worked ('all' or a song's position), shown as "Copied" for a moment. */
 type CopiedTarget = 'all' | number | null;
@@ -23,7 +24,7 @@ interface LyricsSong {
  * A set's songs (or one song, `single`) as plain lyrics, no chords, in order: for whoever puts the
  * words on screen, to copy into their slide software one song at a time or the whole set at once.
  */
-export function SetLyrics({ songs, single, anchors }: { songs: (LyricsSong | null)[]; single?: boolean; anchors?: boolean }) {
+export function SetLyrics({ songs, single, anchors, optionsElsewhere }: { songs: (LyricsSong | null)[]; single?: boolean; anchors?: boolean; optionsElsewhere?: boolean }) {
   const [options, setOptions] = useLyricsOptions();
   const [copied, setCopied] = useState<CopiedTarget>(null);
   const [copyFailed, setCopyFailed] = useState(false);
@@ -63,6 +64,8 @@ export function SetLyrics({ songs, single, anchors }: { songs: (LyricsSong | nul
 
   return (
     <div className="panel set-lyrics">
+      {/* On a phone, these are in the Settings menu by the Chords / Lyrics switch (SetLyricsSettings). */}
+      {!optionsElsewhere && (
       <div className="set-lyrics-header">
         <label className="set-lyrics-option">
           <input type="checkbox" checked={options.sectionNames} onChange={(e) => change({ sectionNames: e.target.checked })} />
@@ -81,6 +84,7 @@ export function SetLyrics({ songs, single, anchors }: { songs: (LyricsSong | nul
           <button onClick={() => copy(setLyricsText(present), 'all')}>{copied === 'all' ? 'Copied' : 'Copy all lyrics'}</button>
         )}
       </div>
+      )}
       {copyFailed && <p className="hint library-error">Couldn&rsquo;t copy. Select the lyrics and copy them yourself.</p>}
 
       {lyrics.map((song, i) =>
@@ -101,6 +105,41 @@ export function SetLyrics({ songs, single, anchors }: { songs: (LyricsSong | nul
         ) : null,
       )}
     </div>
+  );
+}
+
+/** A set's lyrics options (section names, repeated sections) and Copy all lyrics, as a Settings
+ * menu: where SetLyrics leaves them out (`optionsElsewhere`), on a phone. */
+export function SetLyricsSettings({ songs }: { songs: (LyricsSong | null)[] }) {
+  const [options, setOptions] = useLyricsOptions();
+  const [copied, setCopied] = useState<'done' | 'failed' | null>(null);
+  useEffect(() => {
+    if (copied !== 'done') return;
+    const timer = setTimeout(() => setCopied(null), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const copyAll = () => {
+    const present = songs
+      .filter((doc): doc is LyricsSong => doc !== null)
+      .map((doc) => ({ title: doc.title, lyrics: songLyricsText(doc.blocks, doc.lyricsArrangement ?? doc.arrangement, options) }));
+    navigator.clipboard
+      .writeText(setLyricsText(present))
+      .then(() => setCopied('done'))
+      .catch(() => setCopied('failed'));
+  };
+  return (
+    <MenuPanel text="Settings" label="Lyrics settings">
+      <label className="chart-line-spacing chart-check">
+        <input type="checkbox" checked={options.sectionNames} onChange={(e) => setOptions({ ...options, sectionNames: e.target.checked })} />
+        <span>Section names</span>
+      </label>
+      <label className="chart-line-spacing chart-check" title="For slides: each section every time it's sung, rather than once">
+        <input type="checkbox" checked={options.repeats} onChange={(e) => setOptions({ ...options, repeats: e.target.checked })} />
+        <span>Repeated sections (for slides)</span>
+      </label>
+      <button onClick={copyAll}>{copied === 'done' ? 'Copied' : 'Copy all lyrics'}</button>
+      {copied === 'failed' && <p className="hint library-error">Couldn&rsquo;t copy. Select the lyrics and copy them yourself.</p>}
+    </MenuPanel>
   );
 }
 

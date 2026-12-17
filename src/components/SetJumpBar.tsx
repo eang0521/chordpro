@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { SetView } from '../hooks/useSetView';
 import { SetViewSwitch } from './SetLyrics';
 import { setSongAnchor } from '../lib/setSongAnchor';
@@ -8,7 +8,18 @@ import { setSongAnchor } from '../lib/setSongAnchor';
  * (pick another to jump to it), and Previous / Next. The songs on the page carry ids from
  * setSongAnchor; the one showing follows the page as it's scrolled.
  */
-export function SetJumpBar({ titles, view, onViewChange }: { titles: string[]; view: SetView; onViewChange: (view: SetView) => void }) {
+export function SetJumpBar({
+  titles,
+  view,
+  onViewChange,
+  settings,
+}: {
+  titles: string[];
+  view: SetView;
+  onViewChange: (view: SetView) => void;
+  /** A settings menu beside the Chords / Lyrics switch. */
+  settings?: ReactNode;
+}) {
   const bar = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(0);
 
@@ -43,7 +54,7 @@ export function SetJumpBar({ titles, view, onViewChange }: { titles: string[]; v
   if (titles.length === 0) return null;
   return (
     <div className="set-jump-bar" ref={bar}>
-      <SetViewSwitch view={view} onChange={onViewChange} />
+      <SetViewSwitch view={view} onChange={onViewChange} slides={settings} />
       <div className="set-jump-row">
         <button className="secondary" aria-label="Previous song" disabled={current === 0} onClick={() => jump(current - 1)}>
           &lsaquo;

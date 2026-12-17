@@ -5,7 +5,7 @@ import { inChartMode, shareSetUrl } from '../lib/setStore';
 import { songKeysOf } from '../lib/chordChart';
 import { SongSheet } from './SongSheet';
 import { SetCharts } from './SetCharts';
-import { SetLyrics } from './SetLyrics';
+import { SetLyrics, SetLyricsSettings } from './SetLyrics';
 import { useSetView, type SetView } from '../hooks/useSetView';
 import { CapoSelect } from './CapoControls';
 import { SetPrintPanel } from './SetPrintPanel';
@@ -164,7 +164,7 @@ export function SharedSetPage({ store, token, openView }: Props) {
   );
   const songs =
     view === 'lyrics' ? (
-      <SetLyrics songs={set.songs} anchors={phone} />
+      <SetLyrics songs={set.songs} anchors={phone} optionsElsewhere={phone} />
     ) : (
       <SetCharts songs={inChartMode(set.songs, capoCharts)} printOptions={printOptions} anchors={phone} />
     );
@@ -185,7 +185,7 @@ export function SharedSetPage({ store, token, openView }: Props) {
         </summary>
         {designer}
       </details>
-      <SetJumpBar titles={titles} view={view} onViewChange={setView} />
+      <SetJumpBar titles={titles} view={view} onViewChange={setView} settings={view === 'lyrics' ? <SetLyricsSettings songs={set.songs} /> : undefined} />
       {songs}
     </div>
   );
