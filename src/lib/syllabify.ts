@@ -112,6 +112,9 @@ function splitCluster(cluster: string): [staysWithPrev: string, movesToNext: str
     if (CODA_ONLY_CLUSTERS.has(lower)) return [cluster, ''];
     return ONSET_CLUSTERS.has(lower) ? ['', cluster] : [cluster.slice(0, 1), cluster.slice(1)];
   }
+  // "ght" ends its syllable whole, so a following onset doesn't take the "t" (straight-way,
+  // night-time), never "straigh-tway".
+  if (lower.startsWith('ght') && cluster.length > 3) return [cluster.slice(0, 3), cluster.slice(3)];
   const last3 = lower.slice(-3);
   const last2 = lower.slice(-2);
   if (ONSET_CLUSTERS.has(last3)) return [cluster.slice(0, -3), cluster.slice(-3)];

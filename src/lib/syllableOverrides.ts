@@ -62,6 +62,8 @@ const COMMON_SUNG_SYLLABLES: Record<string, string[]> = {
   // Two syllables or one (heav'n), depending on the song.
   heaven: ['heav', 'en'],
   heavens: ['heav', 'ens'],
+  // Two syllables in many hymns (bless-ed be the name), one elsewhere (blest).
+  blessed: ['bless', 'ed'],
   // Almost always sung as four syllables.
   emmanuel: ['em', 'man', 'u', 'el'],
   immanuel: ['im', 'man', 'u', 'el'],
