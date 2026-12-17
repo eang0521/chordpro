@@ -57,7 +57,7 @@ export function slideSizes(count: number, max = MAX_SLIDE_LINES): number[] {
 
 /** Lyrics are this size on every slide, in points on a 1920 × 1080 slide (as ProPresenter
  * measures them), and scaled with the screen. */
-export const SLIDE_FONT_PT = 72;
+export const SLIDE_FONT_PT = 84;
 export const SLIDE_WIDTH = 1920;
 export const SLIDE_HEIGHT = 1080;
 
@@ -66,9 +66,9 @@ export const SLIDE_HEIGHT = 1080;
 export const SLIDE_FONT_SIZE = `min(${((SLIDE_FONT_PT / SLIDE_HEIGHT) * 100).toFixed(3)}cqh, ${((SLIDE_FONT_PT / SLIDE_WIDTH) * 100).toFixed(3)}cqw)`;
 
 /** Longer than this (in letters), a lyric line is shown as two: as many capitals as fit across 92%
- * of the slide at SLIDE_FONT_PT (at 0.62 of the size each, letters and spaces on average, a little
- * wide for safety). */
-export const MAX_SLIDE_LINE_LENGTH = Math.floor((SLIDE_WIDTH * 0.92) / (SLIDE_FONT_PT * 0.62));
+ * of the slide at SLIDE_FONT_PT (at 0.6 of the size each, letters and spaces on average: real
+ * lines come out about 0.55, so a line of wide letters still fits; one that doesn't wraps). */
+export const MAX_SLIDE_LINE_LENGTH = Math.floor((SLIDE_WIDTH * 0.92) / (SLIDE_FONT_PT * 0.6));
 
 /**
  * A lyric line as the lines a slide shows: as it is, or a long one ("Come, thou long expected
@@ -95,18 +95,50 @@ export function splitLongLine(line: string, max = MAX_SLIDE_LINE_LENGTH): string
   return [...splitLongLine(text.slice(0, at), max), ...splitLongLine(text.slice(at), max)];
 }
 
+/**
+ * Lyric lines, each as the one or more lines it shows as, onto as few slides as hold them, as evenly
+ * as they can be: a line split in two always has both halves on one slide.
+ */
+function packLines(groups: string[][], max = MAX_SLIDE_LINES): string[][] {
+  const total = groups.reduce((n, g) => n + g.length, 0);
+  if (total === 0) return [];
+  // No line split: pairs of lines stay together (see slideSizes).
+  if (groups.every((g) => g.length === 1)) {
+    const lines = groups.flat();
+    let at = 0;
+    return slideSizes(lines.length, max).map((size) => lines.slice(at, (at += size)));
+  }
+  const pack = (cap: number) => {
+    const slides: string[][] = [];
+    for (const group of groups) {
+      const last = slides[slides.length - 1];
+      if (last && last.length + group.length <= cap) last.push(...group);
+      else slides.push([...group]);
+    }
+    return slides;
+  };
+  const biggest = Math.max(...groups.map((g) => g.length));
+  for (let count = Math.ceil(total / max); count <= groups.length; count++) {
+    // The smallest slide size that fits them on this many slides, for slides as even as can be.
+    for (let cap = Math.max(Math.ceil(total / count), Math.min(biggest, max)); cap <= max; cap++) {
+      const slides = pack(cap);
+      if (slides.length <= count) return slides;
+    }
+  }
+  return pack(max);
+}
+
 /** A section's lines in slide-sized pieces: each part (split by a blank line) starts a new slide. */
 function sectionSlides(lines: string[]): string[][] {
-  const parts: string[][] = [[]];
+  const parts: string[][][] = [[]];
   for (const line of lines) {
     if (line === '') parts.push([]);
-    else parts[parts.length - 1].push(...splitLongLine(line).map(slideLine));
+    else {
+      const shown = splitLongLine(line).map(slideLine).filter(Boolean);
+      if (shown.length) parts[parts.length - 1].push(shown);
+    }
   }
-  return parts.flatMap((part) => {
-    const kept = part.filter(Boolean);
-    let at = 0;
-    return slideSizes(kept.length).map((size) => kept.slice(at, (at += size)));
-  });
+  return parts.flatMap((groups) => packLines(groups));
 }
 
 /**
