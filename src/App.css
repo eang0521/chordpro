@@ -2457,10 +2457,53 @@ button.landing-cta {
   padding: 14px 0;
 }
 
+/* The question across the row with a chevron at its end in place of the browser's triangle,
+   pointing down while closed and up once open. */
 .landing-faq summary {
   cursor: pointer;
   font-weight: 700;
   font-size: 1.05rem;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.landing-faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.landing-faq summary::after {
+  content: '';
+  flex: none;
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: 0.2em;
+  border-right: 2px solid var(--accent);
+  border-bottom: 2px solid var(--accent);
+  transform: translateY(-0.15em) rotate(45deg);
+  transition: transform 0.15s ease;
+}
+
+.landing-faq details[open] > summary::after {
+  transform: translateY(0.15em) rotate(-135deg);
+}
+
+.landing-faq summary:hover {
+  color: var(--accent);
+}
+
+.landing-faq summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-faq summary::after {
+    transition: none;
+  }
 }
 
 .landing-faq details p {
