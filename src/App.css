@@ -1337,6 +1337,27 @@ button.danger-solid:hover:not(:disabled) {
   margin-top: 0;
 }
 
+/* A share link's QR code: dark on white in either theme, so phones can read it. */
+.share-qr {
+  width: min(280px, 100%);
+  margin: 16px auto 8px;
+  background: #fff;
+  border-radius: 4px;
+  line-height: 0;
+}
+
+.share-qr svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.share-qr-url {
+  text-align: center;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
 .save-status {
   align-self: center;
   margin-left: auto;

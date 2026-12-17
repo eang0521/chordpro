@@ -12,6 +12,7 @@ import { SetLyrics } from './SetLyrics';
 import { useSetView } from '../hooks/useSetView';
 import { CapoSelect } from './CapoControls';
 import { SetPrintPanel } from './SetPrintPanel';
+import { ShareQrDialog } from './ShareQrDialog';
 import { SongPicker } from './SongPicker';
 import { RowMenu } from './RowMenu';
 import { ArrangementEditor } from './ArrangementEditor';
@@ -43,6 +44,8 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
   const [songs, setSongs] = useState<SongSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // The QR code for the share link, while it's shown.
+  const [showingQr, setShowingQr] = useState(false);
   // Standard charts, or each song with its capo (which is its default for anyone viewing the set),
   // and the sheet every song prints on: as this browser last printed a set.
   const { capoCharts, setCapoCharts, printOptions, setPrintOptions } = useSetPrintSettings();
@@ -129,17 +132,33 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
     });
   }
 
-  async function shareLink(currentSet: SongSet) {
+  /** Turns on sharing by link, saved straight away so the link works the moment it's copied or
+   * scanned. The link, or null if it couldn't be saved. */
+  async function startSharing(currentSet: SongSet): Promise<string | null> {
     const next = { ...currentSet, shareToken: currentSet.shareToken ?? makeId() };
     setSet(next);
     try {
-      // Saved straight away, so the link works the moment it's copied.
       await setStore.save(next);
-      await navigator.clipboard.writeText(shareSetUrl(next.shareToken!));
+      return shareSetUrl(next.shareToken!);
+    } catch {
+      setError("Couldn't turn on sharing. Check your connection and try again.");
+      return null;
+    }
+  }
+
+  async function shareLink(currentSet: SongSet) {
+    const url = await startSharing(currentSet);
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
       setCopied(true);
     } catch {
       setCopied(false);
     }
+  }
+
+  async function showQr(currentSet: SongSet) {
+    if (currentSet.shareToken || (await startSharing(currentSet))) setShowingQr(true);
   }
 
   /** The set's songs for its PDF, in the set's keys: the ones already loaded for the charts
@@ -206,9 +225,13 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
                         .then(() => setCopied(true))
                         .catch(() => setCopied(false)),
                   },
+                  { label: 'QR code', onSelect: () => setShowingQr(true) },
                   { label: 'Stop sharing', danger: true, onSelect: () => update({ shareToken: null }) },
                 ]
-              : [{ label: 'Make a share link (and copy it)', onSelect: () => void shareLink(set) }]
+              : [
+                  { label: 'Make a share link (and copy it)', onSelect: () => void shareLink(set) },
+                  { label: 'QR code', onSelect: () => void showQr(set) },
+                ]
           }
         />
       </div>
@@ -346,6 +369,8 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
             />
           );
         })()}
+
+      {showingQr && link && <ShareQrDialog url={link} name={set.name.trim() || 'Untitled set'} onClose={() => setShowingQr(false)} />}
 
       <SetPrintPanel
         name={set.name}
