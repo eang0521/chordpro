@@ -289,25 +289,29 @@ function fitSong(make: (fit: Fit) => { groups: Group[]; joinable: number }): Gro
   return asWritten.groups;
 }
 
-/** Lays the songs out on book pages. Each song starts where the last ended, or on a new page when
- * its heading and first section don't fit; a section is never split unless it's longer than a
- * page. A song is kept within one spread (two facing pages: book pages 2 and 3, 4 and 5...), so it
- * can be read without turning a page: one that would run over into the next spread starts at the
- * top of that spread instead, unless it's longer than a spread anyway. Returns each page's lines
- * and the page each song starts on. Page index 0 is the songs' first page, a left-hand one, so
- * a spread starts at an even index. */
+/** Lays the songs out on book pages. Each song that fits on a page has a page of its own. One
+ * that doesn't (even squeezed, see fitSong) runs on to the next page, kept within one spread
+ * (two facing pages: book pages 2 and 3, 4 and 5...) so it can be read without turning a page:
+ * from a left-hand page, or else from the space left at the foot of the left-hand page before it,
+ * or else from the next spread, leaving a right-hand page blank. A song longer than a spread
+ * just starts on the next page. A section is never split unless it's longer than a page. Returns
+ * each page's lines and the page each song starts on. Page index 0 is the songs' first page, a
+ * left-hand one, so a spread starts at an even index. */
 function paginate(songs: Group[][]): { pages: Line[][]; starts: number[] } {
-  const pages: Line[][] = [[]];
+  const pages: Line[][] = [];
   const starts: number[] = [];
   let used = 0;
+  const newPage = () => {
+    pages.push([]);
+    used = 0;
+  };
   const place = (lines: Line[]) => {
     for (const line of lines) {
       // A page never starts with a gap.
       if (line.kind === 'gap' && used === 0) continue;
       const h = lineHeight(line);
       if (used + h > CONTENT_H && used > 0) {
-        pages.push([]);
-        used = 0;
+        newPage();
         if (line.kind === 'gap') continue;
       }
       pages[pages.length - 1].push(line);
@@ -315,16 +319,15 @@ function paginate(songs: Group[][]): { pages: Line[][]; starts: number[] } {
     }
   };
   const height = (lines: Line[]) => lines.reduce((sum, l) => sum + lineHeight(l), 0);
-  const placeSong = (groups: Group[], s: number) => {
+  /** Places a song from where the last page has got to; the page it starts on. */
+  const placeSong = (groups: Group[]) => {
     let start = 0;
     groups.forEach((group, g) => {
       let lines = group;
-      if (g === 0 && s > 0) lines = [{ kind: 'gap', height: SONG_GAP }, ...group];
-      const fits = used + height(lines) <= CONTENT_H;
+      if (g === 0 && used > 0) lines = [{ kind: 'gap', height: SONG_GAP }, ...group];
       // Too little room left: a new page, unless it wouldn't fit on a whole page anyway.
-      if (!fits && used > 0 && height(group) <= CONTENT_H) {
-        pages.push([]);
-        used = 0;
+      if (used + height(lines) > CONTENT_H && used > 0 && height(group) <= CONTENT_H) {
+        newPage();
         lines = group;
       }
       if (g === 0) start = pages.length - 1;
@@ -333,23 +336,30 @@ function paginate(songs: Group[][]): { pages: Line[][]; starts: number[] } {
     return start;
   };
   const spread = (index: number) => Math.floor(index / 2);
-  songs.forEach((groups, s) => {
-    const before = { pageCount: pages.length, lastLength: pages[pages.length - 1].length, used };
-    let start = placeSong(groups, s);
-    // Already at the top of a spread's first page: moving it would gain nothing.
-    const fromTop = start >= before.pageCount || before.used === 0;
-    const atSpreadStart = fromTop && start % 2 === 0;
-    if (spread(start) !== spread(pages.length - 1) && !atSpreadStart) {
-      // It runs over into the next spread: take it back, and start it on that spread instead.
-      pages.length = before.pageCount;
-      pages[pages.length - 1].length = before.lastLength;
-      used = before.used;
-      pages.push([]);
-      if ((pages.length - 1) % 2 === 1) pages.push([]);
-      used = 0;
-      start = placeSong(groups, s);
+  songs.forEach((groups) => {
+    const total = groupsHeight(groups);
+    // On a left-hand page, or one page: from the top of a page of its own.
+    if (total <= CONTENT_H || pages.length % 2 === 0 || total > 2 * CONTENT_H) {
+      newPage();
+      starts.push(placeSong(groups));
+      return;
     }
-    starts.push(start);
+    // Two pages, and the next page is a right-hand one: in the left-hand page's space, if it fits
+    // there and on the facing page.
+    const last = pages.length - 1;
+    const before = { lastLength: pages[last].length, used };
+    const start = placeSong(groups);
+    if (start === last && spread(pages.length - 1) === spread(last)) {
+      starts.push(start);
+      return;
+    }
+    pages.length = last + 1;
+    pages[last].length = before.lastLength;
+    used = before.used;
+    // Else from the next spread, leaving the right-hand page blank.
+    newPage();
+    newPage();
+    starts.push(placeSong(groups));
   });
   return { pages, starts };
 }
@@ -514,7 +524,14 @@ export async function makeLyricBook(
   const { fonts, clean, draw, baselineIn, grey } = await bookPen(pdfLib, pagesDoc);
   const laidOut = paginate(songs.map((song, i) => fitSong((fit) => songGroups(song, i + 1, options, fonts, clean, fit))));
 
+  // A blank book page (see paginate) is an empty slot: pdf-lib can't embed a page with nothing on it.
+  const slots: (number | null)[] = [];
   laidOut.pages.forEach((lines) => {
+    if (lines.length === 0) {
+      slots.push(null);
+      return;
+    }
+    slots.push(pagesDoc.getPageCount());
     const page = pagesDoc.addPage([PAGE_W, PAGE_H]);
     let y = MARGIN_TOP;
     for (const line of lines) {
@@ -535,7 +552,7 @@ export async function makeLyricBook(
   });
 
   const contents = bookContents(songs.map((song) => song.title), book);
-  const blob = await bookletPdf(pdfLib, title, `${title}: lyrics`, contents, pagesDoc, pagesDoc.getPageIndices(), qrUrl);
+  const blob = await bookletPdf(pdfLib, title, `${title}: lyrics`, contents, pagesDoc, slots, qrUrl);
   const safe = title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim() || 'Untitled set';
   return { blob, filename: `${safe} - lyric book.pdf` };
 }
