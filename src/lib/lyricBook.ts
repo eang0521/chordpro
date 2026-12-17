@@ -25,8 +25,8 @@ const MARGIN_BOTTOM = 40;
 const CONTENT_W = PAGE_W - 2 * MARGIN_SIDE;
 const CONTENT_H = PAGE_H - MARGIN_TOP - MARGIN_BOTTOM;
 
-const TITLE_SIZE = 14;
-const TITLE_LINE = 18;
+const TITLE_SIZE = 20;
+const TITLE_LINE = 24;
 const CREDIT_SIZE = 7.5;
 const CREDIT_LINE = 9.5;
 const NAME_SIZE = 8.5;
@@ -66,7 +66,7 @@ export function bookletSides(pageCount: number): [number, number][] {
 
 /** Something to draw on a book page, `height` points tall, top down. */
 type Line =
-  | { kind: 'title'; text: string; number: number }
+  | { kind: 'title'; text: string }
   | { kind: 'credit'; text: string }
   | { kind: 'name'; text: string }
   | { kind: 'lyric'; text: string; indent: number; size: number; height: number; label?: string; italic?: boolean }
@@ -226,7 +226,14 @@ function songGroups(
   const measureLyric = (t: string) =>
     Math.max(fonts[''].widthOfTextAtSize(clean(t), size), italicChoruses ? fonts.italic.widthOfTextAtSize(clean(t), size) : 0);
   const measureCredit = (t: string) => fonts.italic.widthOfTextAtSize(clean(t), CREDIT_SIZE);
-  const header: Group = [{ kind: 'title', text: song.title.trim() || 'Untitled', number }];
+  // The title and its number, centered, on as many lines as it takes: wrapped as narrow as it
+  // goes in that many lines, so they come out even (no word left alone on the last).
+  const measureTitle = (t: string) => fonts.bold.widthOfTextAtSize(clean(t), TITLE_SIZE);
+  const titleText = `${number}. ${song.title.trim() || 'Untitled'}`;
+  const titleLines = wrap(titleText, CONTENT_W, measureTitle).length;
+  let titleWidth = CONTENT_W;
+  while (titleWidth > 40 && wrap(titleText, titleWidth - 4, measureTitle).length === titleLines) titleWidth -= 4;
+  const header: Group = wrap(titleText, titleWidth, measureTitle).map((text) => ({ kind: 'title', text }));
   for (const credit of creditLines(song.credits)) wrap(credit, CONTENT_W, measureCredit).forEach((l) => header.push({ kind: 'credit', text: l }));
   header.push({ kind: 'gap', height: fit.tight ? 3 : AFTER_HEADER });
 
@@ -536,7 +543,7 @@ export async function makeLyricBook(
   const title = name.trim() || 'Untitled set';
 
   const pagesDoc = await pdfLib.PDFDocument.create();
-  const { fonts, clean, draw, baselineIn, grey } = await bookPen(pdfLib, pagesDoc);
+  const { fonts, clean, draw, width, baselineIn, grey } = await bookPen(pdfLib, pagesDoc);
   const laidOut = paginate(songs.map((song, i) => fitSong((fit) => songGroups(song, i + 1, options, fonts, clean, fit))));
 
   // A blank book page (see paginate) is an empty slot: pdf-lib can't embed a page with nothing on it.
@@ -552,10 +559,9 @@ export async function makeLyricBook(
     for (const line of lines) {
       const h = lineHeight(line);
       if (line.kind === 'title') {
-        const text = `${line.number}. ${line.text}`;
-        draw(page, text, MARGIN_SIDE, baselineIn(y, h, TITLE_SIZE), TITLE_SIZE, 'bold');
+        draw(page, line.text, (PAGE_W - width(line.text, TITLE_SIZE, 'bold')) / 2, baselineIn(y, h, TITLE_SIZE), TITLE_SIZE, 'bold');
       } else if (line.kind === 'credit') {
-        draw(page, line.text, MARGIN_SIDE, baselineIn(y, h, CREDIT_SIZE), CREDIT_SIZE, 'italic', grey);
+        draw(page, line.text, (PAGE_W - width(line.text, CREDIT_SIZE, 'italic')) / 2, baselineIn(y, h, CREDIT_SIZE), CREDIT_SIZE, 'italic', grey);
       } else if (line.kind === 'name') {
         draw(page, line.text, MARGIN_SIDE, baselineIn(y, h, NAME_SIZE), NAME_SIZE, 'bold', grey);
       } else if (line.kind === 'lyric') {
