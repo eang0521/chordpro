@@ -35,7 +35,7 @@ const LYRIC_SIZE = 13;
 const LYRIC_LINE = 16.5;
 // Labels beside the lyrics (see Fit): the lyrics start this far in, the label in the space.
 const LABEL_COLUMN = 24;
-const SECTION_GAP = 7;
+const SECTION_GAP = 12;
 const SPLIT_GAP = 7;
 const SONG_GAP = 20;
 const AFTER_HEADER = 6;
@@ -218,7 +218,7 @@ function songGroups(
 ): { groups: Group[]; joinable: number } {
   const size = fit.small ? LYRIC_SIZE - 1 : LYRIC_SIZE;
   const height = fit.small ? 14.5 : fit.tight ? 15.5 : LYRIC_LINE;
-  const sectionGap = fit.tight ? 4 : SECTION_GAP;
+  const sectionGap = fit.tight ? 7 : SECTION_GAP;
   const splitGap = fit.tight ? 4 : SPLIT_GAP;
   // With no section names, choruses are told apart by being in italics: measured in whichever of
   // the two is wider, so a line fits either way.
