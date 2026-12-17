@@ -1590,6 +1590,47 @@ a.library-open:hover {
   .chart-panel-actions {
     gap: 8px;
   }
+
+  /* A song's chart controls in three even rows instead of wherever they wrap: the key (and capo)
+     across the width, then how it's shown as one switch, then printing, downloads and layout
+     sharing the last row. */
+  .chart-panel-actions > .key-control {
+    flex: 1 1 auto;
+  }
+
+  .chart-panel-actions > .key-control select {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .chart-panel-actions > .capo-switch {
+    flex: 1 1 100%;
+  }
+
+  .chart-panel-actions > .capo-switch button {
+    flex: 1 1 0;
+  }
+
+  .chart-panel-actions > button:not(.chart-done),
+  .chart-panel-actions > .row-menu {
+    /* The same basis for a button and a menu's wrapper, so their padding doesn't make Print wider. */
+    flex: 1 1 30%;
+    min-width: 0;
+  }
+
+  .chart-panel-actions > .row-menu > .menu-button {
+    width: 100%;
+  }
+
+  .chart-panel-actions > button:not(.chart-done),
+  .chart-panel-actions > .row-menu > .menu-button {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  .chart-panel-actions > .chart-done {
+    flex: 1 1 100%;
+  }
 }
 
 .public-search {
