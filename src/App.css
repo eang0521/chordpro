@@ -2958,18 +2958,19 @@ button.demo-pause {
   flex-direction: column;
   align-items: center;
   gap: 2.5cqh;
-  padding: 0 5cqw;
+  max-width: 92cqw;
 }
 
+/* Sizes set from SLIDE_TITLE_PT and SLIDE_CREDIT_PT (slides.ts); a long title wraps, evenly. */
 .slide-title {
-  font-size: min(13cqh, calc(90cqw / (var(--chars) * 0.62)));
   line-height: 1.15;
+  text-wrap: balance;
 }
 
 .slide-credit {
-  font-size: 3.6cqh;
   font-weight: 400;
   opacity: 0.75;
+  text-wrap: balance;
 }
 
 .slides-presenter {

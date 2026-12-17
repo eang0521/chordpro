@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { SLIDE_FONT_SIZE, setSlides, type Slide, type SlideSong } from '../lib/slides';
+import { SLIDE_CREDIT_PT, SLIDE_FONT_PT, SLIDE_TITLE_PT, setSlides, slideFontSize, type Slide, type SlideSong } from '../lib/slides';
 import { SLIDE_STYLE_PRESETS, presetOf, useSlideStyle, type SlideStyle } from '../hooks/useSlideStyle';
 import { MenuPanel } from './RowMenu';
 
@@ -35,7 +35,7 @@ export function SlideView({ slide, style, black, fill }: { slide: Slide | undefi
   if (slide && !black) {
     if (slide.kind === 'lyrics') {
       content = (
-        <div className="slide-lyrics" style={{ fontSize: SLIDE_FONT_SIZE }}>
+        <div className="slide-lyrics" style={{ fontSize: slideFontSize(SLIDE_FONT_PT) }}>
           {slide.lines.map((line, i) => (
             <div key={i}>{line}</div>
           ))}
@@ -44,11 +44,11 @@ export function SlideView({ slide, style, black, fill }: { slide: Slide | undefi
     } else if (slide.kind === 'title') {
       content = (
         <div className="slide-title-block">
-          <div className="slide-title" style={{ '--chars': Math.max(1, slide.title.length) } as CSSProperties}>
+          <div className="slide-title" style={{ fontSize: slideFontSize(SLIDE_TITLE_PT) }}>
             {slide.title}
           </div>
           {slide.credits.map((line, i) => (
-            <div key={i} className="slide-credit">
+            <div key={i} className="slide-credit" style={{ fontSize: slideFontSize(SLIDE_CREDIT_PT) }}>
               {line}
             </div>
           ))}

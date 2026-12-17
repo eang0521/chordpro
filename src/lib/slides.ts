@@ -57,13 +57,18 @@ export function slideSizes(count: number, max = MAX_SLIDE_LINES): number[] {
 
 /** Lyrics are this size on every slide, in points on a 1920 × 1080 slide (as ProPresenter
  * measures them), and scaled with the screen. */
-export const SLIDE_FONT_PT = 84;
+export const SLIDE_FONT_PT = 90;
+/** A song's title on its title slide, and the writers and copyright under it. */
+export const SLIDE_TITLE_PT = 110;
+export const SLIDE_CREDIT_PT = 30;
 export const SLIDE_WIDTH = 1920;
 export const SLIDE_HEIGHT = 1080;
 
-/** The lyric size as CSS for a slide (a size container): its share of a 1080-high slide, or of a
+/** A size in points as CSS for a slide (a size container): its share of a 1080-high slide, or of a
  * 1920-wide one on a squarer screen (4:3), whichever is smaller. */
-export const SLIDE_FONT_SIZE = `min(${((SLIDE_FONT_PT / SLIDE_HEIGHT) * 100).toFixed(3)}cqh, ${((SLIDE_FONT_PT / SLIDE_WIDTH) * 100).toFixed(3)}cqw)`;
+export function slideFontSize(pt: number): string {
+  return `min(${((pt / SLIDE_HEIGHT) * 100).toFixed(3)}cqh, ${((pt / SLIDE_WIDTH) * 100).toFixed(3)}cqw)`;
+}
 
 /** Longer than this (in letters), a lyric line is shown as two: as many capitals as fit across 92%
  * of the slide at SLIDE_FONT_PT (at 0.6 of the size each, letters and spaces on average: real
