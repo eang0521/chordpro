@@ -115,6 +115,17 @@ export interface KeyChange {
 export type ArrangementEntry = string | KeyChange;
 
 /** Who wrote the song and who holds the copyright, printed in every chart page's footer. */
+/** One section's slides as edited on its song's page: the slides as text (each line as shown, a
+ * blank line between slides), with the section's words they were made from, so an edit is let go
+ * of when the words change. */
+export interface SectionSlideEdit {
+  text: string;
+  from: string;
+}
+
+/** A song's edited sections' slides, by block id. */
+export type SongSlideEdits = Record<string, SectionSlideEdit>;
+
 export interface SongCredits {
   /** Writers of the words — and of the music too, unless `separateMusic` is on. */
   wordsBy: string;

@@ -4,10 +4,15 @@ import {
   SLIDE_CREDIT_PT,
   SLIDE_FONT_PT,
   SLIDE_TITLE_PT,
+  madeSectionText,
   reflowText,
+  sectionEdit,
+  sectionEditState,
+  sectionPreview,
   setSlides,
   slideFontSize,
   slideWarning,
+  songSections,
   songSlides,
   type Slide,
   type SlideSong,
@@ -15,6 +20,7 @@ import {
 import { SLIDE_STYLE_PRESETS, presetOf, useSlideStyle, useUploadedPicture, type SlideStyle } from '../hooks/useSlideStyle';
 import { SLIDE_BACKGROUNDS, UPLOADED_IMAGE, backdropOf, builtInImage, shrinkPicture } from '../lib/slideBackgrounds';
 import { MenuPanel } from './RowMenu';
+import type { Block, SectionSlideEdit } from '../types';
 
 /** Whether a color is light, to tell which way to shade a picture behind it. */
 function isLight(hex: string): boolean {
@@ -101,6 +107,9 @@ interface Props {
   /** Offers editing a song's slides (by its place in `songs`): the reflow text, or undefined to go
    * back to the slides made from its words. */
   onEditSong?: (song: number, text: string | undefined) => void;
+  /** Offers editing the (one) song's slides section by section, on its own page: undefined to go
+   * back to the slides made from the section's words. */
+  onEditSection?: (blockId: string, edit: SectionSlideEdit | undefined) => void;
   onClose: () => void;
 }
 
@@ -109,7 +118,8 @@ interface Props {
  * the next one, and every slide to jump to), with the slides shown full screen in this tab or in a
  * window of their own to drag onto the projector's screen.
  */
-export function SlidePresenter({ title, songs, onEditSong, onClose }: Props) {
+export function SlidePresenter({ title, songs, onEditSong, onEditSection, onClose }: Props) {
+  const canEdit = Boolean(onEditSong || onEditSection);
   const slides = useMemo(() => setSlides(songs), [songs]);
   const songTitles = songs.map((s) => s.title);
   // The song whose slides are being edited, by its place in `songs`.
@@ -394,12 +404,16 @@ export function SlidePresenter({ title, songs, onEditSong, onClose }: Props) {
         >
           {popup ? 'Audience window open' : 'Audience window'}
         </button>
-        {onEditSong && (
+        {canEdit && (
           <button
             className={`secondary ${editing !== null ? 'chart-toggle-active' : ''}`}
             aria-pressed={editing !== null}
             onClick={() => setEditing(editing !== null ? null : (current?.song ?? 0))}
-            title="Change the words and where each slide breaks, for this set"
+            title={
+              onEditSong
+                ? 'Change the words and where each slide breaks, for this set'
+                : 'Change the words and where each slide breaks, for every set this song is in'
+            }
           >
             Edit slides
           </button>
@@ -417,7 +431,9 @@ export function SlidePresenter({ title, songs, onEditSong, onClose }: Props) {
         </p>
       )}
 
-      {editing !== null && onEditSong && songs[editing] ? (
+      {editing !== null && onEditSection && songs[0] ? (
+        <SongSlideEditor song={songs[0]} onEdit={onEditSection} style={style} backdrop={backdrop} onDone={() => setEditing(null)} />
+      ) : editing !== null && onEditSong && songs[editing] ? (
         <SlideEditor
           songs={songs}
           song={editing}
@@ -457,7 +473,7 @@ export function SlidePresenter({ title, songs, onEditSong, onClose }: Props) {
       <div className="slides-list" ref={listRef}>
         {groups.map((group) => (
           <section key={`${group.song}-${group.items[0].at}`} className="slides-group">
-            {(songTitles.length > 1 || onEditSong) && (
+            {(songTitles.length > 1 || canEdit) && (
               <h3 className="slides-group-heading">
                 {songTitles.length > 1 && (
                   <span>
@@ -465,7 +481,7 @@ export function SlidePresenter({ title, songs, onEditSong, onClose }: Props) {
                   </span>
                 )}
                 {songs[group.song]?.customSlides !== undefined && <span className="slides-edited">Edited slides</span>}
-                {onEditSong && (
+                {canEdit && (
                   <button className="link-button" onClick={() => setEditing(group.song)}>
                     Edit
                   </button>
@@ -545,15 +561,17 @@ function SlideEditor({
         )}
         <span className="toolbar-spacer" />
         {edited && (
-          <button className="secondary" onClick={() => onEdit(song, undefined)} title="Throw away the edits: the slides made from the song's words, as it is now">
-            Reset to the song&rsquo;s words
+          <button className="secondary" onClick={() => onEdit(song, undefined)} title="Throw away this set's edits: the song's own slides, as they are now">
+            Reset to the song&rsquo;s slides
           </button>
         )}
         <button onClick={onDone}>Done</button>
       </div>
       <p className="hint slides-editor-hint">
         A blank line starts a new slide; a name in brackets, like [Chorus], starts a section.
-        {edited && ' Edited for this set: later changes to the song’s words or arrangement won’t show here until you reset it.'}
+        {edited
+          ? ' Edited for this set: later changes to the song’s words, arrangement or slides won’t show here until you reset it.'
+          : ' Changes here are for this set only; edit slides on the song’s own page to change them in every set.'}
       </p>
       <div className="slides-editor-body">
         <textarea
@@ -586,6 +604,118 @@ function SlideEditor({
 }
 
 /**
+ * Editing a song's slides on its own page, section by section: each section once, as text where a
+ * blank line starts a new slide, with the slides it makes beside it. Every set the song is in uses
+ * them, unless the set's slides were edited for it.
+ */
+function SongSlideEditor({
+  song,
+  onEdit,
+  style,
+  backdrop,
+  onDone,
+}: {
+  song: SlideSong;
+  onEdit: (blockId: string, edit: SectionSlideEdit | undefined) => void;
+  style: SlideStyle;
+  backdrop?: string;
+  onDone: () => void;
+}) {
+  const sections = useMemo(() => songSections(song), [song]);
+  const edits = song.sectionEdits;
+  const anyEdited = sections.some((b) => sectionEditState(b, edits) === 'edited');
+
+  return (
+    <div className="slides-editor">
+      <div className="slides-editor-bar">
+        <strong>{song.title.trim() || 'Untitled'}</strong>
+        <span className="toolbar-spacer" />
+        {anyEdited && (
+          <button
+            className="secondary"
+            onClick={() => sections.forEach((b) => edits?.[b.id] && onEdit(b.id, undefined))}
+            title="Throw away every section's edits: the slides made from the song's words"
+          >
+            Reset all
+          </button>
+        )}
+        <button onClick={onDone}>Done</button>
+      </div>
+      <p className="hint slides-editor-hint">
+        A blank line starts a new slide. Each section is edited once and used every time it&rsquo;s sung, here and in every set (except a set whose
+        slides were edited for it).
+      </p>
+      {sections.length === 0 && <p className="hint">No sections with words: just the title, then a blank slide.</p>}
+      <div className="slides-sections">
+        {sections.map((block) => (
+          <SectionSlideEditor key={block.id} block={block} edits={edits} onEdit={onEdit} style={style} backdrop={backdrop} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SectionSlideEditor({
+  block,
+  edits,
+  onEdit,
+  style,
+  backdrop,
+}: {
+  block: Block;
+  edits: SlideSong['sectionEdits'];
+  onEdit: (blockId: string, edit: SectionSlideEdit | undefined) => void;
+  style: SlideStyle;
+  backdrop?: string;
+}) {
+  const state = sectionEditState(block, edits);
+  const made = useMemo(() => madeSectionText(block), [block]);
+  const text = state === 'edited' && edits?.[block.id] ? edits[block.id].text : made;
+  const slides = useMemo(() => sectionPreview(block, text), [block, text]);
+  const name = block.label.trim() || 'Untitled section';
+
+  return (
+    <section className="slides-section">
+      <h3 className="slides-group-heading">
+        <span>{name}</span>
+        {state === 'edited' && <span className="slides-edited">Edited</span>}
+        {state === 'edited' && (
+          <button className="link-button" onClick={() => onEdit(block.id, undefined)}>
+            Reset
+          </button>
+        )}
+      </h3>
+      {state === 'stale' && (
+        <p className="hint slides-warning">This section&rsquo;s words changed since its slides were edited, so they&rsquo;re back to the song&rsquo;s words.</p>
+      )}
+      <div className="slides-section-body">
+        <textarea
+          className="slides-editor-text slides-section-text"
+          aria-label={`Slides for ${name}`}
+          value={text}
+          rows={Math.min(14, text.split('\n').length + 1)}
+          spellCheck={false}
+          onChange={(e) => onEdit(block.id, sectionEdit(block, e.target.value))}
+        />
+        <div className="slides-grid">
+          {slides.map((slide, i) => {
+            const warning = slideWarning(slide);
+            return (
+              <div key={slide.key} className="slides-thumb">
+                <SlideView slide={slide} style={style} backdrop={backdrop} />
+                <span className={`slides-thumb-caption ${warning ? 'slides-warning' : ''}`}>
+                  {i + 1}. {warning ?? name}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/**
  * A Slides button that opens the presenter for a song or a whole set. `songs` may be loaded only
  * when it's pressed (a set's songs, fetched fresh).
  */
@@ -594,6 +724,7 @@ export function SlidesButton({
   songs,
   disabled,
   onEditSong,
+  onEditSection,
 }: {
   title: string;
   songs: SlideSong[] | (() => Promise<SlideSong[]>);
@@ -601,6 +732,9 @@ export function SlidesButton({
   /** Offers editing a song's slides, saving the reflow text (undefined: the slides made from its
    * words). */
   onEditSong?: (song: SlideSong, text: string | undefined) => void;
+  /** Offers editing the song's slides section by section (a song on its own page). `songs` is
+   * then shown as it changes, edits included. */
+  onEditSection?: (blockId: string, edit: SectionSlideEdit | undefined) => void;
 }) {
   const [open, setOpen] = useState<SlideSong[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -637,7 +771,14 @@ export function SlidesButton({
       </button>
       {open &&
         createPortal(
-          <SlidePresenter title={title} songs={open} onEditSong={onEditSong ? edit : undefined} onClose={() => setOpen(null)} />,
+          <SlidePresenter
+            title={title}
+            // A song given as it is (not loaded) is shown as it is now, so edits to it show.
+            songs={Array.isArray(songs) ? songs : open}
+            onEditSong={onEditSong ? edit : undefined}
+            onEditSection={onEditSection}
+            onClose={() => setOpen(null)}
+          />,
           document.body,
         )}
     </>

@@ -1,4 +1,4 @@
-import type { ArrangementEntry, SongCredits } from '../types';
+import type { ArrangementEntry, Block, SectionSlideEdit, SongCredits, SongSlideEdits } from '../types';
 import type { BlockMap } from './arrangement';
 import { creditLines } from './credits';
 import { lyricLines } from './lyricsText';
@@ -32,6 +32,9 @@ export interface SlideSong {
   /** Its slides as edited for a set, as reflow text (see parseReflow); unset for the slides made
    * from its words. */
   customSlides?: string;
+  /** Sections whose slides were edited on the song's page, by block id: used wherever the section
+   * is sung, unless `customSlides` replaces the lot. */
+  sectionEdits?: SongSlideEdits;
   /** Its place in the set, for saving an edit to its slides. */
   entry?: number;
 }
@@ -154,6 +157,82 @@ function sectionSlides(lines: string[]): string[][] {
   return parts.flatMap((groups) => packLines(groups));
 }
 
+/** A section's words, as an edit to its slides remembers them (see SectionSlideEdit). */
+function sectionWords(block: Block): string {
+  return lyricLines(block).join('\n');
+}
+
+/** A section's slides as text: each line as shown, a blank line between slides. */
+function piecesText(pieces: string[][]): string {
+  return pieces.map((lines) => lines.join('\n')).join('\n\n');
+}
+
+/** Slides typed as text: a blank line starts a new one, and lines are shown as typed (all capitals,
+ * without commas or periods), never split or moved. */
+function piecesOf(text: string): string[][] {
+  const pieces: string[][] = [[]];
+  for (const raw of text.split(/\r?\n/)) {
+    if (!raw.trim()) pieces.push([]);
+    else {
+      const line = slideLine(raw);
+      if (line) pieces[pieces.length - 1].push(line);
+    }
+  }
+  return pieces.filter((p) => p.length > 0);
+}
+
+/** A section's slides, made from its words, as text to edit. */
+export function madeSectionText(block: Block): string {
+  return piecesText(sectionSlides(lyricLines(block)));
+}
+
+/** Whether a section's slides are edited: 'stale' when its words have changed since, so the edit is
+ * let go of and its slides are made from its words again. */
+export function sectionEditState(block: Block, edits?: SongSlideEdits): 'none' | 'edited' | 'stale' {
+  const edit = edits?.[block.id];
+  if (!edit) return 'none';
+  return edit.from === sectionWords(block) ? 'edited' : 'stale';
+}
+
+/** A section's slides: as edited, unless its words have changed since, or made from its words. */
+function sectionPieces(block: Block, edits?: SongSlideEdits): string[][] {
+  const edit = edits?.[block.id];
+  if (edit && edit.from === sectionWords(block)) return piecesOf(edit.text);
+  return sectionSlides(lyricLines(block));
+}
+
+/** An edit to a section's slides, typed as `text`: undefined when that's just the slides made
+ * from its words. */
+export function sectionEdit(block: Block, text: string): SectionSlideEdit | undefined {
+  return text === madeSectionText(block) ? undefined : { text, from: sectionWords(block) };
+}
+
+/** A song's edits with one section's changed (undefined: back to the slides made from its words),
+ * or undefined once none are left. */
+export function withSectionEdit(edits: SongSlideEdits | undefined, blockId: string, edit: SectionSlideEdit | undefined): SongSlideEdits | undefined {
+  const { [blockId]: _old, ...rest } = edits ?? {};
+  const next = edit ? { ...rest, [blockId]: edit } : rest;
+  return Object.keys(next).length ? next : undefined;
+}
+
+/** The sections of a song with words, each once, in the order they're first sung. */
+export function songSections(song: Pick<SlideSong, 'blocks' | 'arrangement'>): Block[] {
+  const seen = new Set<string>();
+  const sections: Block[] = [];
+  for (const entry of song.arrangement) {
+    if (typeof entry !== 'string' || seen.has(entry)) continue;
+    seen.add(entry);
+    const block = song.blocks[entry];
+    if (block && lyricLines(block).some((l) => l.trim())) sections.push(block);
+  }
+  return sections;
+}
+
+/** A section's slides as edited text, shown as slides (for previews). */
+export function sectionPreview(block: Block, text: string, songIndex = 0): LyricSlide[] {
+  return piecesOf(text).map((lines, i) => ({ kind: 'lyrics', key: `${songIndex}-${block.id}-${i}`, song: songIndex, section: block.label.trim(), group: 0, lines }));
+}
+
 /**
  * One song's slides: its title, then every section with words in the order it's sung, each time
  * it's sung (a section played twice in a row gets its slides twice), then a blank slide. Sections
@@ -179,7 +258,7 @@ function lyricSlides(song: SlideSong, songIndex: number): LyricSlide[] {
     if (typeof entry !== 'string') return; // a key change
     const block = song.blocks[entry];
     if (!block) return;
-    const pieces = sectionSlides(lyricLines(block));
+    const pieces = sectionPieces(block, song.sectionEdits);
     if (pieces.length === 0) return;
     const times = Math.max(1, block.repeat ?? 1);
     for (let time = 0; time < times; time++, group++) {

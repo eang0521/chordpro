@@ -109,6 +109,7 @@ export function PublicSongPage({ store, id, userId, onBack, onCopyToLibrary, onE
           onSongKeyChange={setKey}
           blocks={doc.blocks}
           arrangement={doc.arrangement}
+          slideEdits={doc.slides}
           credits={doc.credits}
           fontId={fontId}
           onFontIdChange={setFontId}

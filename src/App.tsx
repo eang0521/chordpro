@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { KeyName, Step } from './types';
+import type { KeyName, SectionSlideEdit, Step } from './types';
+import { withSectionEdit } from './lib/slides';
 import type { WordGroup } from './lib/syllables';
 import { parseLyricsToWordGroups, wordGroupsToBlocks } from './lib/syllables';
 import type { BlockMap } from './lib/arrangement';
@@ -189,6 +190,16 @@ function App() {
   const [song, setSong] = useState<SongDocument>(initialDraft);
   // Edits to the chart (a blank line, a renamed section, a key change) show in steps 1 and 2 too.
   const update = useCallback((patch: Partial<SongDocument>) => setSong((prev) => withLyricsFromChart({ ...prev, ...patch })), []);
+  // From the previous song, so editing several sections at once (Reset all) keeps every change.
+  const editSlideSection = useCallback(
+    (blockId: string, edit: SectionSlideEdit | undefined) =>
+      setSong((prev) => {
+        const { slides: _old, ...rest } = prev;
+        const slides = withSectionEdit(prev.slides, blockId, edit);
+        return slides ? { ...rest, slides } : rest;
+      }),
+    [],
+  );
   const updateBlocks = useCallback(
     (fn: (prev: BlockMap) => BlockMap) => setSong((prev) => withLyricsFromChart({ ...prev, blocks: fn(prev.blocks) })),
     [],
@@ -741,6 +752,8 @@ function App() {
             blocks={blocks}
             arrangement={arrangement}
             credits={credits}
+            slideEdits={song.slides}
+            onEditSlideSection={editSlideSection}
             fontId={chartFontId}
             onFontIdChange={(id) => update({ chartFontId: id })}
             lineSpacing={chartLineSpacing}

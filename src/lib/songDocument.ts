@@ -1,4 +1,4 @@
-import type { ArrangementEntry, Chord, KeyName, SongCredits, Step } from '../types';
+import type { ArrangementEntry, Chord, KeyName, SongCredits, SongSlideEdits, Step } from '../types';
 import type { PrintOptions } from './pageLayout';
 import { DEFAULT_PRINT_OPTIONS, clampLineSpacing } from './pageLayout';
 import type { Section, WordGroup } from './syllables';
@@ -9,7 +9,7 @@ import { respellChord } from './musicTheory';
 
 /** Bump this, and add a step to upgradeSongDocument, whenever the saved shape changes — songs
  * saved by older versions are migrated on load instead of being thrown away. */
-export const SONG_SCHEMA_VERSION = 4;
+export const SONG_SCHEMA_VERSION = 5;
 
 /**
  * Everything needed to reopen a song exactly where it was left, in the format it is saved in
@@ -40,6 +40,9 @@ export interface SongDocument {
    * fits the page (rather than `lineSpacing`). The paper is always saved (and read) as a full
    * sheet, two-up: a half sheet is chosen each time, for the moment. */
   printOptions: PrintOptions;
+  /** Added in version 5: sections whose slides were edited, which every set uses unless the set
+   * has its own. Unset when none are. */
+  slides?: SongSlideEdits;
 }
 
 /** A version's name as shown in the app. */
@@ -110,6 +113,15 @@ function readCredits(raw: unknown): SongCredits {
   };
 }
 
+function readSlideEdits(raw: unknown): SongSlideEdits | undefined {
+  if (!isRecord(raw)) return undefined;
+  const edits: SongSlideEdits = {};
+  for (const [id, edit] of Object.entries(raw)) {
+    if (isRecord(edit) && typeof edit.text === 'string' && typeof edit.from === 'string') edits[id] = { text: edit.text, from: edit.from };
+  }
+  return Object.keys(edits).length ? edits : undefined;
+}
+
 function readPrintOptions(raw: unknown): PrintOptions {
   if (!isRecord(raw)) return DEFAULT_PRINT_OPTIONS;
   // A song always opens on a full sheet, including one saved on a half sheet before that changed,
@@ -126,7 +138,7 @@ function readPrintOptions(raw: unknown): PrintOptions {
  * Turns anything previously saved into a current SongDocument, or says why it can't.
  * Version 0 is the single local draft from before the library existed ('chordpro-draft-v4'):
  * the same song fields with no id, no version and no chart settings. Version 2 added credits,
- * version 3 versions, version 4 print options.
+ * version 3 versions, version 4 print options, version 5 edited slides.
  */
 export function upgradeSongDocument(raw: unknown): UpgradeResult {
   if (!isRecord(raw)) return { ok: false, reason: 'invalid' };
@@ -159,6 +171,9 @@ export function upgradeSongDocument(raw: unknown): UpgradeResult {
     // Version 3 and earlier printed on a full sheet.
     printOptions: readPrintOptions(raw.printOptions),
   };
+  // Version 4 and earlier had no edited slides.
+  const slides = readSlideEdits(raw.slides);
+  if (slides) doc.slides = slides;
   // Future migrations go here, one `if (version < N)` step each, oldest first.
   return { ok: true, doc };
 }

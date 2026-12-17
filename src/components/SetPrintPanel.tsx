@@ -99,6 +99,7 @@ export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capo
               arrangement: doc.lyricsArrangement ?? doc.arrangement,
               credits: doc.credits,
               customSlides: doc.customSlides,
+              sectionEdits: doc.slides,
               entry: doc.entryIndex,
             }))
           }

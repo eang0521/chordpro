@@ -62,6 +62,8 @@ export function SharedSetPage({ store, token }: Props) {
         blocks={doc.blocks}
         arrangement={doc.arrangement}
         slideArrangement={doc.lyricsArrangement}
+        slideEdits={doc.slides}
+        setSlides={doc.customSlides}
         credits={doc.credits}
         fontId={doc.chartFontId}
         onFontIdChange={(chartFontId) => change({ chartFontId })}

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { ArrangementEntry, KeyName, SongCredits } from '../types';
+import type { ArrangementEntry, KeyName, SectionSlideEdit, SongCredits, SongSlideEdits } from '../types';
 import type { BlockMap } from '../lib/arrangement';
 import type { PrintOptions } from '../lib/pageLayout';
 import { deriveFlatSyllables } from '../lib/arrangement';
@@ -41,6 +41,12 @@ interface Props {
   /** The sections as the slides show them, every time each is sung, when the chart's arrangement
    * leaves repeats off (a song opened from a set). Unset: `arrangement`. */
   slideArrangement?: ArrangementEntry[];
+  /** The song's edited sections' slides. */
+  slideEdits?: SongSlideEdits;
+  /** The slides as edited for a set (reflow text), replacing the song's own. */
+  setSlides?: string;
+  /** Offers editing the slides section by section, for the song everywhere it's used. */
+  onEditSlideSection?: (blockId: string, edit: SectionSlideEdit | undefined) => void;
 }
 
 /**
@@ -68,6 +74,9 @@ export function SongSheet({
   capo,
   onCapoChange,
   slideArrangement,
+  slideEdits,
+  setSlides,
+  onEditSlideSection,
 }: Props) {
   // The chart (as pages, or compact) or its ChordPro text: one switch above it picks.
   const [view, setView] = useState<'page' | 'compact' | 'chordpro'>('page');
@@ -79,7 +88,11 @@ export function SongSheet({
         {back}
         {versions}
         <span className="toolbar-spacer" />
-        <SlidesButton title={title.trim() || 'Untitled'} songs={[{ title, blocks, arrangement: slideArrangement ?? arrangement, credits }]} />
+        <SlidesButton
+          title={title.trim() || 'Untitled'}
+          songs={[{ title, blocks, arrangement: slideArrangement ?? arrangement, credits, sectionEdits: slideEdits, customSlides: setSlides }]}
+          onEditSection={onEditSlideSection}
+        />
         {actions}
       </div>
       {notices}
