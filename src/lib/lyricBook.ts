@@ -31,8 +31,8 @@ const CREDIT_SIZE = 7.5;
 const CREDIT_LINE = 9.5;
 const NAME_SIZE = 8.5;
 const NAME_LINE = 12;
-const LYRIC_SIZE = 11;
-const LYRIC_LINE = 14;
+const LYRIC_SIZE = 13;
+const LYRIC_LINE = 16.5;
 // Labels beside the lyrics (see Fit): the lyrics start this far in, the label in the space.
 const LABEL_COLUMN = 24;
 // A wrapped line's rest starts this far in, so it reads as the same line.
@@ -162,7 +162,7 @@ function songGroups(
   fit: Fit = AS_WRITTEN,
 ): { groups: Group[]; joinable: number } {
   const size = fit.small ? LYRIC_SIZE - 1 : LYRIC_SIZE;
-  const height = fit.small ? 12.5 : fit.tight ? 13 : LYRIC_LINE;
+  const height = fit.small ? 14.5 : fit.tight ? 15.5 : LYRIC_LINE;
   const sectionGap = fit.tight ? 4 : SECTION_GAP;
   const splitGap = fit.tight ? 4 : SPLIT_GAP;
   const measureLyric = (t: string) => fonts[''].widthOfTextAtSize(clean(t), size);
@@ -319,9 +319,8 @@ async function bookPen(pdfLib: PdfLib, doc: PdfDocument) {
 /**
  * A book's first pages: the cover, with the book's name; then the contents (see bookContents),
  * if it has any, big enough to find a song quickly, on the cover if they fit or on pages of
- * their own. An odd
- * number of pages, a blank added if needed, so what follows starts on a left-hand page and each
- * song's facing pages still face.
+ * their own. The booklet adds a blank after them if they're an even number of pages (see
+ * bookletPdf), so what follows starts on a left-hand page and each song's facing pages still face.
  */
 async function bookFront(pdfLib: PdfLib, title: string, contents: { title: string; number: number }[]): Promise<PdfDocument> {
   const doc = await pdfLib.PDFDocument.create();
@@ -364,7 +363,6 @@ async function bookFront(pdfLib: PdfLib, title: string, contents: { title: strin
     draw(page, number, numberX, baseline, CONTENTS_SIZE, 'bold');
     top += CONTENTS_ROW;
   }
-  if (doc.getPageCount() % 2 === 0) doc.addPage([PAGE_W, PAGE_H]);
   return doc;
 }
 
@@ -387,7 +385,10 @@ export async function bookletPdf(
   // Saved first: subset fonts are only finished when the document is saved (see twoUp in pdfDoc).
   const frontPages = await out.embedPdf(await front.save(), front.getPageIndices());
   const bodyPages = body.getPageCount() > 0 ? await out.embedPdf(await body.save(), body.getPageIndices()) : [];
-  const pages = [...frontPages, ...slots.map((slot) => (slot === null ? null : bodyPages[slot]))];
+  // A blank after an even number of front pages, so the body starts on a left-hand page. Left
+  // empty rather than embedded: pdf-lib can't embed a page with nothing drawn on it.
+  const frontBlank = frontPages.length % 2 === 0 ? [null] : [];
+  const pages = [...frontPages, ...frontBlank, ...slots.map((slot) => (slot === null ? null : bodyPages[slot]))];
   for (const [left, right] of bookletSides(Math.ceil(pages.length / 4) * 4)) {
     const side = out.addPage([SHEET_W, SHEET_H]);
     if (pages[left]) side.drawPage(pages[left], { x: 0, y: 0 });
