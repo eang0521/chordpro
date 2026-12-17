@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { SLIDE_CREDIT_PT, SLIDE_FONT_PT, SLIDE_TITLE_PT, setSlides, slideFontSize, type Slide, type SlideSong } from '../lib/slides';
+import {
+  SLIDE_CREDIT_PT,
+  SLIDE_FONT_PT,
+  SLIDE_TITLE_PT,
+  reflowText,
+  setSlides,
+  slideFontSize,
+  slideWarning,
+  songSlides,
+  type Slide,
+  type SlideSong,
+} from '../lib/slides';
 import { SLIDE_STYLE_PRESETS, presetOf, useSlideStyle, useUploadedPicture, type SlideStyle } from '../hooks/useSlideStyle';
 import { SLIDE_BACKGROUNDS, UPLOADED_IMAGE, backdropOf, builtInImage, shrinkPicture } from '../lib/slideBackgrounds';
 import { MenuPanel } from './RowMenu';
@@ -85,9 +96,11 @@ function isTyping(target: EventTarget | null): boolean {
 interface Props {
   /** The set's or song's name, for the header. */
   title: string;
-  /** The songs' titles, by their index in the slides, to group the list. */
-  songTitles: string[];
-  slides: Slide[];
+  /** The songs to present, in order. */
+  songs: SlideSong[];
+  /** Offers editing a song's slides (by its place in `songs`): the reflow text, or undefined to go
+   * back to the slides made from its words. */
+  onEditSong?: (song: number, text: string | undefined) => void;
   onClose: () => void;
 }
 
@@ -96,7 +109,11 @@ interface Props {
  * the next one, and every slide to jump to), with the slides shown full screen in this tab or in a
  * window of their own to drag onto the projector's screen.
  */
-export function SlidePresenter({ title, songTitles, slides, onClose }: Props) {
+export function SlidePresenter({ title, songs, onEditSong, onClose }: Props) {
+  const slides = useMemo(() => setSlides(songs), [songs]);
+  const songTitles = songs.map((s) => s.title);
+  // The song whose slides are being edited, by its place in `songs`.
+  const [editing, setEditing] = useState<number | null>(null);
   const [style, setStyle] = useSlideStyle();
   const [uploaded, setUploaded] = useUploadedPicture();
   const backdrop = backdropOf(style.image, uploaded);
@@ -120,6 +137,11 @@ export function SlidePresenter({ title, songTitles, slides, onClose }: Props) {
   // The audience window, and where its slide is drawn.
   const [popup, setPopup] = useState<{ win: Window; root: HTMLElement } | null>(null);
   const [popupBlocked, setPopupBlocked] = useState(false);
+
+  // An edit that takes slides away can leave the one showing past the end.
+  useEffect(() => {
+    if (index > slides.length - 1) setIndex(Math.max(0, slides.length - 1));
+  }, [index, slides.length]);
 
   const go = useCallback(
     (to: number) => {
@@ -146,6 +168,14 @@ export function SlidePresenter({ title, songTitles, slides, onClose }: Props) {
   const onKey = useCallback(
     (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+      // While editing, only Escape (back to presenting) and the audience window's keys count.
+      if (editing !== null && e.view === window) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          setEditing(null);
+        }
+        return;
+      }
       const handled = (fn: () => void) => {
         e.preventDefault();
         fn();
@@ -172,7 +202,7 @@ export function SlidePresenter({ title, songTitles, slides, onClose }: Props) {
           return handled(() => (inTab ? stopInTab() : onClose()));
       }
     },
-    [next, prev, go, slides.length, inTab, stopInTab, onClose],
+    [next, prev, go, slides.length, inTab, stopInTab, onClose, editing],
   );
 
   useEffect(() => {
@@ -364,6 +394,16 @@ export function SlidePresenter({ title, songTitles, slides, onClose }: Props) {
         >
           {popup ? 'Audience window open' : 'Audience window'}
         </button>
+        {onEditSong && (
+          <button
+            className={`secondary ${editing !== null ? 'chart-toggle-active' : ''}`}
+            aria-pressed={editing !== null}
+            onClick={() => setEditing(editing !== null ? null : (current?.song ?? 0))}
+            title="Change the words and where each slide breaks, for this set"
+          >
+            Edit slides
+          </button>
+        )}
         <button onClick={presentInTab} title="The slides full screen, here. Escape to come back">
           Present
         </button>
@@ -377,6 +417,18 @@ export function SlidePresenter({ title, songTitles, slides, onClose }: Props) {
         </p>
       )}
 
+      {editing !== null && onEditSong && songs[editing] ? (
+        <SlideEditor
+          songs={songs}
+          song={editing}
+          onSong={setEditing}
+          onEdit={onEditSong}
+          style={style}
+          backdrop={backdrop}
+          onDone={() => setEditing(null)}
+        />
+      ) : (
+      <>
       <div className="slides-stage">
         <div className="slides-now">
           <div className="slides-caption">
@@ -405,9 +457,19 @@ export function SlidePresenter({ title, songTitles, slides, onClose }: Props) {
       <div className="slides-list" ref={listRef}>
         {groups.map((group) => (
           <section key={`${group.song}-${group.items[0].at}`} className="slides-group">
-            {songTitles.length > 1 && (
-              <h3>
-                {group.song + 1}. {songTitles[group.song]?.trim() || 'Untitled'}
+            {(songTitles.length > 1 || onEditSong) && (
+              <h3 className="slides-group-heading">
+                {songTitles.length > 1 && (
+                  <span>
+                    {group.song + 1}. {songTitles[group.song]?.trim() || 'Untitled'}
+                  </span>
+                )}
+                {songs[group.song]?.customSlides !== undefined && <span className="slides-edited">Edited slides</span>}
+                {onEditSong && (
+                  <button className="link-button" onClick={() => setEditing(group.song)}>
+                    Edit
+                  </button>
+                )}
               </h3>
             )}
             <div className="slides-grid">
@@ -421,6 +483,8 @@ export function SlidePresenter({ title, songTitles, slides, onClose }: Props) {
           </section>
         ))}
       </div>
+      </>
+      )}
 
       {/* The slide full screen in this tab, while presenting here. */}
       <div
@@ -437,10 +501,107 @@ export function SlidePresenter({ title, songTitles, slides, onClose }: Props) {
 }
 
 /**
+ * Editing one song's slides as text, like ProPresenter's reflow editor: a blank line starts a new
+ * slide and a section's name in brackets starts a new section, with the slides it makes beside it.
+ * Each change shows on the screen straight away.
+ */
+function SlideEditor({
+  songs,
+  song,
+  onSong,
+  onEdit,
+  style,
+  backdrop,
+  onDone,
+}: {
+  songs: SlideSong[];
+  song: number;
+  onSong: (song: number) => void;
+  onEdit: (song: number, text: string | undefined) => void;
+  style: SlideStyle;
+  backdrop?: string;
+  onDone: () => void;
+}) {
+  const current = songs[song];
+  const made = useMemo(() => reflowText({ ...current, customSlides: undefined }), [current]);
+  const edited = current.customSlides !== undefined;
+  const text = current.customSlides ?? made;
+  const slides = useMemo(() => songSlides(current, song).filter((s) => s.kind === 'lyrics'), [current, song]);
+
+  return (
+    <div className="slides-editor">
+      <div className="slides-editor-bar">
+        {songs.length > 1 ? (
+          <select className="chart-font-select" aria-label="Song" value={song} onChange={(e) => onSong(Number(e.target.value))}>
+            {songs.map((s, i) => (
+              <option key={i} value={i}>
+                {i + 1}. {s.title.trim() || 'Untitled'}
+                {s.customSlides !== undefined ? ' (edited)' : ''}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <strong>{current.title.trim() || 'Untitled'}</strong>
+        )}
+        <span className="toolbar-spacer" />
+        {edited && (
+          <button className="secondary" onClick={() => onEdit(song, undefined)} title="Throw away the edits: the slides made from the song's words, as it is now">
+            Reset to the song&rsquo;s words
+          </button>
+        )}
+        <button onClick={onDone}>Done</button>
+      </div>
+      <p className="hint slides-editor-hint">
+        A blank line starts a new slide; a name in brackets, like [Chorus], starts a section.
+        {edited && ' Edited for this set: later changes to the song’s words or arrangement won’t show here until you reset it.'}
+      </p>
+      <div className="slides-editor-body">
+        <textarea
+          className="slides-editor-text"
+          aria-label={`Slides for ${current.title.trim() || 'this song'}`}
+          value={text}
+          spellCheck={false}
+          // Back to the slides made from its words when it's edited back to them.
+          onChange={(e) => onEdit(song, e.target.value === made ? undefined : e.target.value)}
+        />
+        <div className="slides-editor-preview">
+          {slides.length === 0 && <p className="hint">No slides: just the title, then a blank one.</p>}
+          <div className="slides-grid">
+            {slides.map((slide, i) => {
+              const warning = slideWarning(slide);
+              return (
+                <div key={slide.key} className="slides-thumb">
+                  <SlideView slide={slide} style={style} backdrop={backdrop} />
+                  <span className={`slides-thumb-caption ${warning ? 'slides-warning' : ''}`}>
+                    {i + 1}. {warning ?? slideCaption(slide)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
  * A Slides button that opens the presenter for a song or a whole set. `songs` may be loaded only
  * when it's pressed (a set's songs, fetched fresh).
  */
-export function SlidesButton({ title, songs, disabled }: { title: string; songs: SlideSong[] | (() => Promise<SlideSong[]>); disabled?: boolean }) {
+export function SlidesButton({
+  title,
+  songs,
+  disabled,
+  onEditSong,
+}: {
+  title: string;
+  songs: SlideSong[] | (() => Promise<SlideSong[]>);
+  disabled?: boolean;
+  /** Offers editing a song's slides, saving the reflow text (undefined: the slides made from its
+   * words). */
+  onEditSong?: (song: SlideSong, text: string | undefined) => void;
+}) {
   const [open, setOpen] = useState<SlideSong[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -461,7 +622,13 @@ export function SlidesButton({ title, songs, disabled }: { title: string; songs:
     }
   }
 
-  const slides = useMemo(() => (open ? setSlides(open) : []), [open]);
+  function edit(at: number, text: string | undefined) {
+    if (!open?.[at]) return;
+    const { customSlides: _old, ...song } = open[at];
+    const next = text === undefined ? song : { ...song, customSlides: text };
+    setOpen(open.map((s, i) => (i === at ? next : s)));
+    onEditSong?.(open[at], text);
+  }
 
   return (
     <>
@@ -470,7 +637,7 @@ export function SlidesButton({ title, songs, disabled }: { title: string; songs:
       </button>
       {open &&
         createPortal(
-          <SlidePresenter title={title} songTitles={open.map((s) => s.title)} slides={slides} onClose={() => setOpen(null)} />,
+          <SlidePresenter title={title} songs={open} onEditSong={onEditSong ? edit : undefined} onClose={() => setOpen(null)} />,
           document.body,
         )}
     </>

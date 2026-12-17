@@ -125,6 +125,12 @@ it was published from. Group other versions by hand with **Move…** on a song's
 and **Run**. Capos set on a set's songs work in the set itself (and its PDF) without it; this
 lets a shared set's link show them too. Until then, a shared set shows every song without its capo.
 
+## 10. Edited slides in shared sets
+
+**SQL Editor → New query**: paste all of [`migrations/0007_set_slides.sql`](migrations/0007_set_slides.sql)
+and **Run**. Slides edited for a set's songs work in the set itself without it; this lets a shared
+set's link present them too. Until then, a shared set shows the slides made from each song's words.
+
 ## Checking row-level security
 
 With two accounts (two email addresses, each signed in in its own browser), each sees only

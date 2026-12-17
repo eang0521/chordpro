@@ -148,7 +148,7 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
     const loaded = await Promise.all(currentSet.entries.map((e) => docs.get(e.songId) ?? songStore.get(e.songId)));
     return currentSet.entries.flatMap((entry, i): SetSongDocument[] => {
       const doc = loaded[i];
-      return doc ? [asPlayedInSet(doc, entry)] : [];
+      return doc ? [{ ...asPlayedInSet(doc, entry), entryIndex: i }] : [];
     });
   }
 
@@ -267,6 +267,7 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
                         })()}
                       </button>
                     )}
+                    {entry.slides !== undefined && <span className="set-entry-arrangement set-entry-note">Edited slides</span>}
                   </span>
                   <label className="set-entry-key">
                     <span>Key</span>
@@ -367,6 +368,12 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
                   setEntries((entries) => entries.map((e) => withChorusOnce(e, on, !(docs.get(e.songId)?.printOptions.repeatAll ?? false)))),
               }
             : undefined
+        }
+        onEditSlides={(at, text) =>
+          setEntryAt(at, (x) => {
+            const { slides: _old, ...rest } = x;
+            return text === undefined ? rest : { ...rest, slides: text };
+          })
         }
       />
 

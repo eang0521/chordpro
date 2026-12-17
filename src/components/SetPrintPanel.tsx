@@ -32,6 +32,9 @@ interface Props {
   /** For a set being edited: every song's choruses and turns written out once (true), or each
    * time (false). `mixed` when some songs are and some aren't. */
   repeatsOnce?: { value: boolean | 'mixed'; onChange: (on: boolean) => void };
+  /** For a set being edited: saves a song's slides as edited for the set (by its place in the
+   * set), or undefined for the slides made from its words. */
+  onEditSlides?: (entry: number, text: string | undefined) => void;
 }
 
 /** How a set's chord charts print: one choice standing for the sheet and how it's put together. */
@@ -59,7 +62,7 @@ function withFormat(o: PrintOptions, format: ChartFormat): PrintOptions {
  * Download PDF, and one Layout menu for both. Lyrics print as a folded lyric book; charts on full
  * or half sheets, or as a folded booklet. The same on a set being edited and on a shared link.
  */
-export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capoCharts, onCapoChartsChange, printOptions, onPrintOptionsChange, repeatsOnce }: Props) {
+export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capoCharts, onCapoChartsChange, printOptions, onPrintOptionsChange, repeatsOnce, onEditSlides }: Props) {
   const [bookOptions, setBookOptions] = useBookOptions();
   const [lyricsOptions] = useLyricsOptions();
   const lyrics = view === 'lyrics';
@@ -89,7 +92,17 @@ export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capo
         <SlidesButton
           title={name.trim() || 'Untitled set'}
           disabled={empty}
-          songs={async () => (await loadSongs()).map((doc) => ({ title: doc.title, blocks: doc.blocks, arrangement: doc.lyricsArrangement ?? doc.arrangement, credits: doc.credits }))}
+          songs={async () =>
+            (await loadSongs()).map((doc) => ({
+              title: doc.title,
+              blocks: doc.blocks,
+              arrangement: doc.lyricsArrangement ?? doc.arrangement,
+              credits: doc.credits,
+              customSlides: doc.customSlides,
+              entry: doc.entryIndex,
+            }))
+          }
+          onEditSong={onEditSlides && ((song, text) => song.entry !== undefined && onEditSlides(song.entry, text))}
         />
         <MenuPanel text="Layout" label="Paper and printing">
           {lyrics ? (

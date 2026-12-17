@@ -15,6 +15,9 @@ export type Slide =
       song: number;
       /** The section it's from ("Verse 1", "Chorus"), for the operator's list. */
       section: string;
+      /** Which time through a section it's from, counting from 0 in its song: slides of one
+       * section sung once share it. */
+      group: number;
       lines: string[];
     }
   /** The screen dark, between songs. */
@@ -26,6 +29,11 @@ export interface SlideSong {
   blocks: BlockMap;
   arrangement: ArrangementEntry[];
   credits?: SongCredits;
+  /** Its slides as edited for a set, as reflow text (see parseReflow); unset for the slides made
+   * from its words. */
+  customSlides?: string;
+  /** Its place in the set, for saving an edit to its slides. */
+  entry?: number;
 }
 
 /** A lyric line as it goes on a slide: all capitals, without commas or periods (or the other
@@ -152,23 +160,99 @@ function sectionSlides(lines: string[]): string[][] {
  * with no words (an intro, a turn) have none.
  */
 export function songSlides(song: SlideSong, songIndex = 0): Slide[] {
-  const slides: Slide[] = [
+  return [
     { kind: 'title', key: `${songIndex}-title`, song: songIndex, title: song.title.trim() || 'Untitled', credits: creditLines(song.credits) },
+    ...(song.customSlides !== undefined ? parseReflow(song.customSlides, songIndex) : lyricSlides(song, songIndex)),
+    { kind: 'blank', key: `${songIndex}-blank`, song: songIndex },
   ];
+}
+
+type LyricSlide = Extract<Slide, { kind: 'lyrics' }>;
+
+/** The lyric slides made from a song's words: every section with words in the order it's sung,
+ * each time it's sung (a section played twice in a row twice). Sections with no words (an intro,
+ * a turn) have none. */
+function lyricSlides(song: SlideSong, songIndex: number): LyricSlide[] {
+  const slides: LyricSlide[] = [];
+  let group = 0;
   song.arrangement.forEach((entry, occurrence) => {
     if (typeof entry !== 'string') return; // a key change
     const block = song.blocks[entry];
     if (!block) return;
     const pieces = sectionSlides(lyricLines(block));
+    if (pieces.length === 0) return;
     const times = Math.max(1, block.repeat ?? 1);
-    for (let time = 0; time < times; time++) {
+    for (let time = 0; time < times; time++, group++) {
       pieces.forEach((lines, i) =>
-        slides.push({ kind: 'lyrics', key: `${songIndex}-${occurrence}-${time}-${i}`, song: songIndex, section: block.label.trim(), lines }),
+        slides.push({ kind: 'lyrics', key: `${songIndex}-${occurrence}-${time}-${i}`, song: songIndex, section: block.label.trim(), group, lines }),
       );
     }
   });
-  slides.push({ kind: 'blank', key: `${songIndex}-blank`, song: songIndex });
   return slides;
+}
+
+/**
+ * A song's lyric slides as text to edit, the way ProPresenter's reflow editor shows them: each
+ * section starts with its name in brackets ("[Chorus]"), and a blank line starts a new slide.
+ */
+export function reflowText(song: SlideSong): string {
+  const out: string[] = [];
+  let group = -1;
+  for (const slide of lyricSlides(song, 0)) {
+    if (out.length) out.push('');
+    if (slide.group !== group) {
+      group = slide.group;
+      if (slide.section) out.push(`[${slide.section}]`);
+    }
+    out.push(...slide.lines);
+  }
+  return out.join('\n');
+}
+
+/** A line of reflow text naming a section: "[Verse 1]". */
+const SECTION_LINE = /^\s*\[(.*)\]\s*$/;
+
+/**
+ * Reflow text (see reflowText) as slides: a blank line, or a section's name in brackets, starts a
+ * new slide. Lines are shown as every slide shows them (all capitals, no commas or periods), and
+ * as typed otherwise: they aren't split or moved, so each slide is just as it was written.
+ */
+export function parseReflow(text: string, songIndex = 0): LyricSlide[] {
+  const slides: LyricSlide[] = [];
+  let section = '';
+  let group = -1;
+  let lines: string[] = [];
+  const flush = () => {
+    if (lines.length) {
+      slides.push({ kind: 'lyrics', key: `${songIndex}-edited-${slides.length}`, song: songIndex, section, group: Math.max(group, 0), lines });
+    }
+    lines = [];
+  };
+  for (const raw of text.split(/\r?\n/)) {
+    const named = SECTION_LINE.exec(raw);
+    if (named) {
+      flush();
+      section = named[1].trim();
+      group++;
+    } else if (!raw.trim()) {
+      flush();
+    } else {
+      const line = slideLine(raw);
+      if (line) lines.push(line);
+    }
+  }
+  flush();
+  return slides;
+}
+
+/** What may not fit on an edited slide, for a note beside it; null when it's fine. */
+export function slideWarning(slide: Slide): string | null {
+  if (slide.kind !== 'lyrics') return null;
+  // At SLIDE_FONT_PT, about 8 lines fill the screen top to bottom.
+  if (slide.lines.length * SLIDE_FONT_PT * 1.25 > SLIDE_HEIGHT * 0.95) return `${slide.lines.length} lines: won't fit`;
+  if (slide.lines.length > MAX_SLIDE_LINES) return `${slide.lines.length} lines: crowded`;
+  if (slide.lines.some((l) => l.length > MAX_SLIDE_LINE_LENGTH)) return 'A line will wrap';
+  return null;
 }
 
 /** A whole set's slides, song after song, a blank slide between each. */
