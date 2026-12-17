@@ -1,4 +1,4 @@
-import type { ArrangementEntry, Block } from '../types';
+import type { ArrangementEntry, Block, SectionType } from '../types';
 import type { BlockMap } from './arrangement';
 import { shownSectionName } from './sectionNames';
 
@@ -44,6 +44,7 @@ export function lyricLines(block: Block): string[] {
 /** One section's words as they're read: its name (when shown) and its lines, '' for a split. */
 export interface LyricSection {
   name: string;
+  type: SectionType;
   lines: string[];
 }
 
@@ -59,7 +60,7 @@ export function lyricSections(blocks: BlockMap, arrangement: ArrangementEntry[],
     seen.add(entry);
     const lines = lyricLines(block);
     if (lines.length === 0) continue;
-    sections.push({ name: options.sectionNames ? shownSectionName(block.label) : '', lines });
+    sections.push({ name: options.sectionNames ? shownSectionName(block.label) : '', type: block.type, lines });
   }
   return sections;
 }

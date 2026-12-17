@@ -69,7 +69,7 @@ type Line =
   | { kind: 'title'; text: string; number: number }
   | { kind: 'credit'; text: string }
   | { kind: 'name'; text: string }
-  | { kind: 'lyric'; text: string; indent: number; size: number; height: number; label?: string }
+  | { kind: 'lyric'; text: string; indent: number; size: number; height: number; label?: string; italic?: boolean }
   | { kind: 'gap'; height: number };
 
 const lineHeight = (line: Line) =>
@@ -220,7 +220,11 @@ function songGroups(
   const height = fit.small ? 14.5 : fit.tight ? 15.5 : LYRIC_LINE;
   const sectionGap = fit.tight ? 4 : SECTION_GAP;
   const splitGap = fit.tight ? 4 : SPLIT_GAP;
-  const measureLyric = (t: string) => fonts[''].widthOfTextAtSize(clean(t), size);
+  // With no section names, choruses are told apart by being in italics: measured in whichever of
+  // the two is wider, so a line fits either way.
+  const italicChoruses = !options.sectionNames;
+  const measureLyric = (t: string) =>
+    Math.max(fonts[''].widthOfTextAtSize(clean(t), size), italicChoruses ? fonts.italic.widthOfTextAtSize(clean(t), size) : 0);
   const measureCredit = (t: string) => fonts.italic.widthOfTextAtSize(clean(t), CREDIT_SIZE);
   const header: Group = [{ kind: 'title', text: song.title.trim() || 'Untitled', number }];
   for (const credit of creditLines(song.credits)) wrap(credit, CONTENT_W, measureCredit).forEach((l) => header.push({ kind: 'credit', text: l }));
@@ -252,7 +256,7 @@ function songGroups(
         continue;
       }
       wrapLyric(text, lyricWidth, measureLyric).forEach((l) => {
-        group.push({ kind: 'lyric', text: l, indent: lyricLeft, size, height, label });
+        group.push({ kind: 'lyric', text: l, indent: lyricLeft, size, height, label, ...(italicChoruses && section.type === 'chorus' ? { italic: true } : {}) });
         label = undefined;
       });
     }
@@ -545,7 +549,7 @@ export async function makeLyricBook(
         draw(page, line.text, MARGIN_SIDE, baselineIn(y, h, NAME_SIZE), NAME_SIZE, 'bold', grey);
       } else if (line.kind === 'lyric') {
         if (line.label) draw(page, line.label, MARGIN_SIDE, baselineIn(y, h, line.size), Math.min(NAME_SIZE + 0.5, line.size), 'bold', grey);
-        draw(page, line.text, MARGIN_SIDE + line.indent, baselineIn(y, h, line.size), line.size, '');
+        draw(page, line.text, MARGIN_SIDE + line.indent, baselineIn(y, h, line.size), line.size, line.italic ? 'italic' : '');
       }
       y += h;
     }
