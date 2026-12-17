@@ -11,6 +11,7 @@ import { PdfButtons } from './PdfButtons';
 import { MenuPanel } from './RowMenu';
 import { BookOptionsControls } from './BookOptionsControls';
 import { SetViewSwitch } from './SetLyrics';
+import { SlidesButton } from './SlidePresenter';
 
 interface Props {
   /** The set's name, for the PDF's title and file name. */
@@ -84,6 +85,12 @@ export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capo
         <SetViewSwitch view={view} onChange={onViewChange} />
         {!lyrics && <CapoChartsSwitch capoCharts={capoCharts} onChange={onCapoChartsChange} />}
         <PdfButtons output={output} disabled={empty} />
+        {/* Every section each time it's sung, even a chorus the charts write out once. */}
+        <SlidesButton
+          title={name.trim() || 'Untitled set'}
+          disabled={empty}
+          songs={async () => (await loadSongs()).map((doc) => ({ title: doc.title, blocks: doc.blocks, arrangement: doc.lyricsArrangement ?? doc.arrangement, credits: doc.credits }))}
+        />
         <MenuPanel text="Layout" label="Paper and printing">
           {lyrics ? (
             <span className="hint set-print-format">Folded booklet (half pages)</span>

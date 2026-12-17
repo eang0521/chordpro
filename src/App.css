@@ -2924,3 +2924,232 @@ button.demo-pause {
     font-size: 0.9rem;
   }
 }
+
+/* Slides: a song's or set's words on screen, ProPresenter style */
+.slide {
+  container-type: size;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-family: 'Atkinson Hyperlegible', Arial, sans-serif;
+  font-weight: 700;
+  text-align: center;
+  border-radius: 3px;
+}
+
+.slide-fill {
+  aspect-ratio: auto;
+  height: 100%;
+  border-radius: 0;
+}
+
+/* Sized to the slide: as big as fits its line count and longest line, up to one size for all. */
+.slide-lyrics {
+  font-size: min(11cqh, calc(78cqh / (var(--lines) * 1.25)), calc(90cqw / (var(--chars) * 0.6)));
+  line-height: 1.25;
+}
+
+.slide-title-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2.5cqh;
+  padding: 0 5cqw;
+}
+
+.slide-title {
+  font-size: min(13cqh, calc(90cqw / (var(--chars) * 0.62)));
+  line-height: 1.15;
+}
+
+.slide-credit {
+  font-size: 3.6cqh;
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+.slides-presenter {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: var(--bg);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.slides-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-bg);
+}
+
+.slides-heading {
+  margin: 0;
+  font-size: 1.1rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.slides-note {
+  margin: 8px 16px 0;
+}
+
+.slides-color input[type='color'] {
+  width: 44px;
+  height: 28px;
+  padding: 0 2px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: none;
+  cursor: pointer;
+}
+
+.slides-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 16px;
+  padding: 12px 16px;
+  align-items: start;
+  flex: none;
+}
+
+.slides-now .slide,
+.slides-side .slide {
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+/* The main preview never so tall the list can't be seen. */
+.slides-now {
+  max-width: calc(45vh * 16 / 9);
+}
+
+.slides-caption {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  margin-bottom: 6px;
+}
+
+.slides-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.slides-step button {
+  flex: 1;
+}
+
+.slides-count {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.slides-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 16px 24px;
+  border-top: 1px solid var(--border);
+}
+
+.slides-group h3 {
+  font-size: 0.95rem;
+  margin: 14px 0 8px;
+}
+
+.slides-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  padding-top: 10px;
+}
+
+button.slides-thumb {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  background: none;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  color: var(--text-dim);
+  font-weight: 400;
+  text-align: left;
+}
+
+button.slides-thumb:hover:not(:disabled) {
+  background: var(--accent-dim);
+}
+
+button.slides-thumb .slide {
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+button.slides-thumb-current {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.slides-thumb-caption {
+  font-size: 0.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The slide over everything, presenting in this tab (full screen where the browser allows). */
+.slides-audience {
+  display: none;
+}
+
+.slides-audience-shown {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  background: #000;
+}
+
+.slides-audience:fullscreen {
+  cursor: none;
+}
+
+/* The audience window: nothing but the slide. */
+.slides-popup-body {
+  margin: 0;
+  background: #000;
+  overflow: hidden;
+}
+
+.slides-popup-root {
+  position: fixed;
+  inset: 0;
+  cursor: none;
+}
+
+@media (max-width: 700px) {
+  .slides-stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .slides-side .slide {
+    display: none;
+  }
+
+  .slides-grid {
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  }
+}

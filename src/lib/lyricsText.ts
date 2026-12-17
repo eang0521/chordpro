@@ -13,7 +13,7 @@ export const DEFAULT_LYRICS_OPTIONS: LyricsTextOptions = { sectionNames: true, r
 
 /** A section's lyric lines, with '' where the section is split into parts. Chord-only lines (an
  * intro, a turn) have no lyrics, so they're left out. */
-function lyricLines(block: Block): string[] {
+export function lyricLines(block: Block): string[] {
   const lines: string[] = [];
   let line = '';
   let gapBefore = false;

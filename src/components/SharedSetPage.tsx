@@ -61,6 +61,7 @@ export function SharedSetPage({ store, token }: Props) {
         onSongKeyChange={(key: KeyName) => change({ key })}
         blocks={doc.blocks}
         arrangement={doc.arrangement}
+        slideArrangement={doc.lyricsArrangement}
         credits={doc.credits}
         fontId={doc.chartFontId}
         onFontIdChange={(chartFontId) => change({ chartFontId })}

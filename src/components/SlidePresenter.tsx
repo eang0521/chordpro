@@ -1,0 +1,424 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
+import { setSlides, type Slide, type SlideSong } from '../lib/slides';
+import { SLIDE_STYLE_PRESETS, presetOf, useSlideStyle, type SlideStyle } from '../hooks/useSlideStyle';
+import { MenuPanel } from './RowMenu';
+
+/** Whether a color is light, to tell which way to shade a picture behind it. */
+function isLight(hex: string): boolean {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150;
+}
+
+function backgroundOf(style: SlideStyle): CSSProperties {
+  if (!style.image) return { backgroundColor: style.background, color: style.text };
+  // Shaded toward the background so the words read over any picture.
+  const shade = isLight(style.text) ? 'rgba(0, 0, 0, 0.45)' : 'rgba(255, 255, 255, 0.55)';
+  return {
+    backgroundColor: style.background,
+    color: style.text,
+    backgroundImage: `linear-gradient(${shade}, ${shade}), url("${style.image.replace(/"/g, '%22')}")`,
+    backgroundSize: 'cover',
+    backgroundPosition: 'center',
+  };
+}
+
+/** The longest line, in letters, for sizing the words to fit across. */
+const longest = (lines: string[]) => Math.max(1, ...lines.map((l) => l.length));
+
+/**
+ * One slide as the room sees it. Its words size themselves to the slide (container units), so the
+ * same slide works as a thumbnail, a preview and the full screen.
+ */
+export function SlideView({ slide, style, black, fill }: { slide: Slide | undefined; style: SlideStyle; black?: boolean; fill?: boolean }) {
+  let content = null;
+  if (slide && !black) {
+    if (slide.kind === 'lyrics') {
+      content = (
+        <div className="slide-lyrics" style={{ '--lines': slide.lines.length, '--chars': longest(slide.lines) } as CSSProperties}>
+          {slide.lines.map((line, i) => (
+            <div key={i}>{line}</div>
+          ))}
+        </div>
+      );
+    } else if (slide.kind === 'title') {
+      content = (
+        <div className="slide-title-block">
+          <div className="slide-title" style={{ '--chars': longest([slide.title]) } as CSSProperties}>
+            {slide.title}
+          </div>
+          {slide.credits.map((line, i) => (
+            <div key={i} className="slide-credit">
+              {line}
+            </div>
+          ))}
+        </div>
+      );
+    }
+  }
+  return (
+    <div className={`slide ${fill ? 'slide-fill' : ''}`} style={black ? { backgroundColor: '#000' } : backgroundOf(style)}>
+      {content}
+    </div>
+  );
+}
+
+/** What a slide is, in the operator's list. */
+function slideCaption(slide: Slide): string {
+  if (slide.kind === 'title') return 'Title';
+  if (slide.kind === 'blank') return 'Blank';
+  return slide.section || 'Lyrics';
+}
+
+/** Typing in a field (a color, the look menu) isn't moving the slides. */
+function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName));
+}
+
+interface Props {
+  /** The set's or song's name, for the header. */
+  title: string;
+  /** The songs' titles, by their index in the slides, to group the list. */
+  songTitles: string[];
+  slides: Slide[];
+  onClose: () => void;
+}
+
+/**
+ * Presents slides, the way ProPresenter or PowerPoint does: this control view (the slide showing,
+ * the next one, and every slide to jump to), with the slides shown full screen in this tab or in a
+ * window of their own to drag onto the projector's screen.
+ */
+export function SlidePresenter({ title, songTitles, slides, onClose }: Props) {
+  const [style, setStyle] = useSlideStyle();
+  const [index, setIndex] = useState(0);
+  const [black, setBlack] = useState(false);
+  // Presenting in this tab (full screen where the browser allows it).
+  const [inTab, setInTab] = useState(false);
+  const audienceRef = useRef<HTMLDivElement>(null);
+  // The audience window, and where its slide is drawn.
+  const [popup, setPopup] = useState<{ win: Window; root: HTMLElement } | null>(null);
+  const [popupBlocked, setPopupBlocked] = useState(false);
+
+  const go = useCallback(
+    (to: number) => {
+      setIndex(Math.max(0, Math.min(slides.length - 1, to)));
+      setBlack(false);
+    },
+    [slides.length],
+  );
+  const next = useCallback(() => {
+    setBlack(false);
+    setIndex((i) => Math.min(slides.length - 1, i + 1));
+  }, [slides.length]);
+  const prev = useCallback(() => {
+    setBlack(false);
+    setIndex((i) => Math.max(0, i - 1));
+  }, []);
+
+  const stopInTab = useCallback(() => {
+    setInTab(false);
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+  }, []);
+
+  // The keys a presenter (or a clicker, which sends Page Down and Page Up) uses.
+  const onKey = useCallback(
+    (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+      const handled = (fn: () => void) => {
+        e.preventDefault();
+        fn();
+      };
+      switch (e.key) {
+        case 'ArrowRight':
+        case 'ArrowDown':
+        case 'PageDown':
+        case ' ':
+          return handled(next);
+        case 'ArrowLeft':
+        case 'ArrowUp':
+        case 'PageUp':
+          return handled(prev);
+        case 'Home':
+          return handled(() => go(0));
+        case 'End':
+          return handled(() => go(slides.length - 1));
+        case 'b':
+        case 'B':
+        case '.':
+          return handled(() => setBlack((b) => !b));
+        case 'Escape':
+          return handled(() => (inTab ? stopInTab() : onClose()));
+      }
+    },
+    [next, prev, go, slides.length, inTab, stopInTab, onClose],
+  );
+
+  useEffect(() => {
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onKey]);
+
+  // The page behind stays put while the presenter covers it.
+  useEffect(() => {
+    const before = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = before;
+    };
+  }, []);
+
+  // Leaving full screen (Escape, or the browser's own way out) ends presenting in this tab.
+  useEffect(() => {
+    const onChange = () => {
+      if (!document.fullscreenElement) setInTab(false);
+    };
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+
+  function presentInTab() {
+    setInTab(true);
+    // Phones that can't go full screen still get the slide over the whole page.
+    void audienceRef.current?.requestFullscreen?.().catch(() => {});
+  }
+
+  /** Clicking the slide moves on; clicking its left third goes back. */
+  function clickAudience(e: { clientX: number }, width: number) {
+    if (e.clientX < width / 3) prev();
+    else next();
+  }
+
+  function openAudienceWindow() {
+    if (popup && !popup.win.closed) {
+      popup.win.focus();
+      return;
+    }
+    const win = window.open('', 'r4e-slides-audience', 'popup,width=960,height=540');
+    if (!win) {
+      setPopupBlocked(true);
+      return;
+    }
+    setPopupBlocked(false);
+    const doc = win.document;
+    doc.title = `${title} · Slides`;
+    doc.head.replaceChildren();
+    // The page's own styles (and its fonts, found from this page's address).
+    const base = doc.createElement('base');
+    base.href = window.location.href;
+    doc.head.append(base);
+    document.querySelectorAll('style, link[rel="stylesheet"]').forEach((node) => doc.head.append(doc.importNode(node, true)));
+    doc.body.replaceChildren();
+    doc.body.className = 'slides-popup-body';
+    const root = doc.createElement('div');
+    root.className = 'slides-popup-root';
+    doc.body.append(root);
+    setPopup({ win, root });
+  }
+
+  // The audience window's own keys and clicks, and noticing when it's closed.
+  useEffect(() => {
+    if (!popup) return;
+    const { win } = popup;
+    const onClick = (e: MouseEvent) => clickAudience(e, win.innerWidth);
+    const onDoubleClick = () => void win.document.documentElement.requestFullscreen?.().catch(() => {});
+    win.addEventListener('keydown', onKey);
+    win.document.addEventListener('click', onClick);
+    win.document.addEventListener('dblclick', onDoubleClick);
+    const timer = window.setInterval(() => win.closed && setPopup(null), 500);
+    return () => {
+      window.clearInterval(timer);
+      if (win.closed) return;
+      win.removeEventListener('keydown', onKey);
+      win.document.removeEventListener('click', onClick);
+      win.document.removeEventListener('dblclick', onDoubleClick);
+    };
+    // clickAudience only calls next and prev, which onKey already follows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [popup, onKey]);
+
+  // Closing the presenter closes its audience window too.
+  const popupRef = useRef(popup);
+  popupRef.current = popup;
+  useEffect(() => () => popupRef.current?.win.close(), []);
+
+  // Keeps the slide showing in view in the list.
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    listRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [index]);
+
+  // The list, a group of slides for each song.
+  const groups = useMemo(() => {
+    const out: { song: number; items: { slide: Slide; at: number }[] }[] = [];
+    slides.forEach((slide, at) => {
+      const last = out[out.length - 1];
+      if (last && last.song === slide.song) last.items.push({ slide, at });
+      else out.push({ song: slide.song, items: [{ slide, at }] });
+    });
+    return out;
+  }, [slides]);
+
+  const current = slides[index];
+  const preset = presetOf(style);
+
+  return (
+    <div className="slides-presenter" role="dialog" aria-modal="true" aria-label={`Slides: ${title}`}>
+      <div className="slides-bar">
+        <button className="secondary" onClick={onClose}>
+          Close
+        </button>
+        <h2 className="slides-heading">{title}</h2>
+        <span className="toolbar-spacer" />
+        <MenuPanel text="Look" label="How the slides look">
+          <label className="chart-line-spacing">
+            <span>Style</span>
+            <select
+              className="chart-font-select"
+              value={preset?.id ?? 'custom'}
+              onChange={(e) => {
+                const chosen = SLIDE_STYLE_PRESETS.find((p) => p.id === e.target.value);
+                if (chosen) setStyle(chosen.style);
+              }}
+            >
+              {SLIDE_STYLE_PRESETS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+              {!preset && <option value="custom">Custom</option>}
+            </select>
+          </label>
+          <label className="chart-line-spacing slides-color">
+            <span>Background</span>
+            <input type="color" value={style.background} onChange={(e) => setStyle({ ...style, background: e.target.value })} />
+          </label>
+          <label className="chart-line-spacing slides-color">
+            <span>Words</span>
+            <input type="color" value={style.text} onChange={(e) => setStyle({ ...style, text: e.target.value })} />
+          </label>
+        </MenuPanel>
+        <button className={`secondary ${black ? 'chart-toggle-active' : ''}`} aria-pressed={black} onClick={() => setBlack((b) => !b)} title="Black out the screen (B)">
+          Black screen
+        </button>
+        <button
+          className="secondary"
+          onClick={openAudienceWindow}
+          title="A window of its own for the slides: drag it onto the projector's screen and double-click it to fill the screen. This view stays here to run them"
+        >
+          {popup ? 'Audience window open' : 'Audience window'}
+        </button>
+        <button onClick={presentInTab} title="The slides full screen, here. Escape to come back">
+          Present
+        </button>
+      </div>
+
+      {popupBlocked && <p className="hint library-error slides-note">The browser blocked the audience window. Allow pop-ups for this site and try again.</p>}
+      {popup && (
+        <p className="hint slides-note">
+          Drag the audience window onto the projector&rsquo;s screen and double-click it to fill the screen. Run the slides from here: &rarr; or
+          space for next, &larr; back, B black screen.
+        </p>
+      )}
+
+      <div className="slides-stage">
+        <div className="slides-now">
+          <div className="slides-caption">
+            Now: {current ? slideCaption(current) : ''}
+            {black && ' (screen black)'}
+          </div>
+          <SlideView slide={current} style={style} black={black} />
+        </div>
+        <div className="slides-side">
+          <div className="slides-caption">Next: {slides[index + 1] ? slideCaption(slides[index + 1]) : 'End'}</div>
+          <SlideView slide={slides[index + 1]} style={style} />
+          <div className="slides-step">
+            <button className="secondary" disabled={index === 0} onClick={prev}>
+              &larr; Back
+            </button>
+            <span className="slides-count">
+              {index + 1} / {slides.length}
+            </span>
+            <button disabled={index >= slides.length - 1} onClick={next}>
+              Next &rarr;
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="slides-list" ref={listRef}>
+        {groups.map((group) => (
+          <section key={`${group.song}-${group.items[0].at}`} className="slides-group">
+            {songTitles.length > 1 && (
+              <h3>
+                {group.song + 1}. {songTitles[group.song]?.trim() || 'Untitled'}
+              </h3>
+            )}
+            <div className="slides-grid">
+              {group.items.map(({ slide, at }) => (
+                <button key={slide.key} className={`slides-thumb ${at === index ? 'slides-thumb-current' : ''}`} aria-current={at === index} onClick={() => go(at)}>
+                  <SlideView slide={slide} style={style} />
+                  <span className="slides-thumb-caption">{slideCaption(slide)}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+
+      {/* The slide full screen in this tab, while presenting here. */}
+      <div
+        ref={audienceRef}
+        className={`slides-audience ${inTab ? 'slides-audience-shown' : ''}`}
+        onClick={(e) => clickAudience(e, e.currentTarget.clientWidth)}
+      >
+        {inTab && <SlideView slide={current} style={style} black={black} fill />}
+      </div>
+
+      {popup && !popup.win.closed && createPortal(<SlideView slide={current} style={style} black={black} fill />, popup.root)}
+    </div>
+  );
+}
+
+/**
+ * A Slides button that opens the presenter for a song or a whole set. `songs` may be loaded only
+ * when it's pressed (a set's songs, fetched fresh).
+ */
+export function SlidesButton({ title, songs, disabled }: { title: string; songs: SlideSong[] | (() => Promise<SlideSong[]>); disabled?: boolean }) {
+  const [open, setOpen] = useState<SlideSong[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  async function start() {
+    if (Array.isArray(songs)) {
+      setOpen(songs);
+      return;
+    }
+    setLoading(true);
+    setFailed(false);
+    try {
+      setOpen(await songs());
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const slides = useMemo(() => (open ? setSlides(open) : []), [open]);
+
+  return (
+    <>
+      <button className="secondary" disabled={disabled || loading} onClick={() => void start()} title={failed ? "Couldn't load the songs. Try again." : 'Show the words on a screen, slide by slide'}>
+        {loading ? 'Loading…' : failed ? 'Slides (try again)' : 'Slides'}
+      </button>
+      {open &&
+        createPortal(
+          <SlidePresenter title={title} songTitles={open.map((s) => s.title)} slides={slides} onClose={() => setOpen(null)} />,
+          document.body,
+        )}
+    </>
+  );
+}

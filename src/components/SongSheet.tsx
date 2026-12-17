@@ -8,6 +8,7 @@ import { ChordChartView } from './ChordChartView';
 import { songKeysOf } from '../lib/chordChart';
 import { ExportView } from './ExportView';
 import { KeyControl } from './KeyControl';
+import { SlidesButton } from './SlidePresenter';
 
 interface Props {
   title: string;
@@ -37,6 +38,9 @@ interface Props {
   capo?: number;
   /** Offers a capo picker on the chart. */
   onCapoChange?: (capo: number) => void;
+  /** The sections as the slides show them, every time each is sung, when the chart's arrangement
+   * leaves repeats off (a song opened from a set). Unset: `arrangement`. */
+  slideArrangement?: ArrangementEntry[];
 }
 
 /**
@@ -63,6 +67,7 @@ export function SongSheet({
   notices,
   capo,
   onCapoChange,
+  slideArrangement,
 }: Props) {
   // The chart (as pages, or compact) or its ChordPro text: one switch above it picks.
   const [view, setView] = useState<'page' | 'compact' | 'chordpro'>('page');
@@ -74,6 +79,7 @@ export function SongSheet({
         {back}
         {versions}
         <span className="toolbar-spacer" />
+        <SlidesButton title={title.trim() || 'Untitled'} songs={[{ title, blocks, arrangement: slideArrangement ?? arrangement, credits }]} />
         {actions}
       </div>
       {notices}
