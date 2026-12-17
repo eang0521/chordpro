@@ -14,8 +14,8 @@ Everything here is done by hand in the Vercel and Supabase dashboards. It's all 
    (allow Vercel access to it when GitHub asks).
 2. Vercel detects **Vite**. Leave the defaults (build `npm run build`, output `dist`) and
    click **Deploy**. No environment variables are needed.
-3. The production address is `https://www.r4eworship.com` (a custom domain under the project's
-   **Domains**; `r4e-chordpro.vercel.app` and `r4eworship.com` redirect to it).
+3. The production address is `https://r4eworship.com` (a custom domain under the project's
+   **Domains**; `r4e-chordpro.vercel.app` and `www.r4eworship.com` redirect to it).
 
 From then on every push to `main` deploys to that address, and every other branch gets its own
 preview address.
@@ -62,9 +62,9 @@ fine for you and a few friends; if more people use it, set up your own SMTP unde
 
 **Authentication → URL Configuration**:
 
-- **Site URL**: `https://www.r4eworship.com/`
+- **Site URL**: `https://r4eworship.com/`
 - **Redirect URLs**: add
-  - `https://www.r4eworship.com/`
+  - `https://r4eworship.com/`
   - `http://localhost:5173/`
   - optionally `http://localhost:4173/` for `npm run preview`
   - optionally `https://*-eang0521s-projects.vercel.app/**` to sign in on branch previews (check

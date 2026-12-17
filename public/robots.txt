@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://www.r4eworship.com/sitemap.xml
+Sitemap: https://r4eworship.com/sitemap.xml
