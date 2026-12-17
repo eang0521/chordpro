@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://r4e-chordpro.vercel.app/sitemap.xml
+Sitemap: https://www.r4eworship.com/sitemap.xml
