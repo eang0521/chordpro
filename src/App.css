@@ -2947,10 +2947,10 @@ button.demo-pause {
   border-radius: 0;
 }
 
-/* Sized to the slide: as big as fits its line count and longest line, up to one size for all. */
+/* One size on every slide, set from SLIDE_FONT_PT (slides.ts). A line that still doesn't fit wraps. */
 .slide-lyrics {
-  font-size: min(11cqh, calc(78cqh / (var(--lines) * 1.25)), calc(90cqw / (var(--chars) * 0.6)));
   line-height: 1.25;
+  max-width: 92cqw;
 }
 
 .slide-title-block {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { setSlides, type Slide, type SlideSong } from '../lib/slides';
+import { SLIDE_FONT_SIZE, setSlides, type Slide, type SlideSong } from '../lib/slides';
 import { SLIDE_STYLE_PRESETS, presetOf, useSlideStyle, type SlideStyle } from '../hooks/useSlideStyle';
 import { MenuPanel } from './RowMenu';
 
@@ -25,19 +25,17 @@ function backgroundOf(style: SlideStyle): CSSProperties {
   };
 }
 
-/** The longest line, in letters, for sizing the words to fit across. */
-const longest = (lines: string[]) => Math.max(1, ...lines.map((l) => l.length));
-
 /**
  * One slide as the room sees it. Its words size themselves to the slide (container units), so the
- * same slide works as a thumbnail, a preview and the full screen.
+ * same slide works as a thumbnail, a preview and the full screen. Lyrics are one size on every
+ * slide (SLIDE_FONT_PT); the slides are made so their lines fit across at it.
  */
 export function SlideView({ slide, style, black, fill }: { slide: Slide | undefined; style: SlideStyle; black?: boolean; fill?: boolean }) {
   let content = null;
   if (slide && !black) {
     if (slide.kind === 'lyrics') {
       content = (
-        <div className="slide-lyrics" style={{ '--lines': slide.lines.length, '--chars': longest(slide.lines) } as CSSProperties}>
+        <div className="slide-lyrics" style={{ fontSize: SLIDE_FONT_SIZE }}>
           {slide.lines.map((line, i) => (
             <div key={i}>{line}</div>
           ))}
@@ -46,7 +44,7 @@ export function SlideView({ slide, style, black, fill }: { slide: Slide | undefi
     } else if (slide.kind === 'title') {
       content = (
         <div className="slide-title-block">
-          <div className="slide-title" style={{ '--chars': longest([slide.title]) } as CSSProperties}>
+          <div className="slide-title" style={{ '--chars': Math.max(1, slide.title.length) } as CSSProperties}>
             {slide.title}
           </div>
           {slide.credits.map((line, i) => (
