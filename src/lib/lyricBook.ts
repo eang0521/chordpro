@@ -40,6 +40,8 @@ const SPLIT_GAP = 7;
 const SONG_GAP = 20;
 const AFTER_HEADER = 6;
 // The contents (see makeLyricBook).
+// The set's name on the cover.
+const COVER_NAME_SIZE = 36;
 const CONTENTS_HEADING = 18;
 const CONTENTS_SIZE = 13;
 const CONTENTS_ROW = 19;
@@ -403,8 +405,17 @@ async function bookFront(
 ): Promise<{ doc: PdfDocument; back: boolean }> {
   const doc = await pdfLib.PDFDocument.create();
   const { draw, width, baselineIn, grey } = await bookPen(pdfLib, doc);
-  const nameSize = Math.min(24, (CONTENT_W / Math.max(1, width(title, 24, 'bold'))) * 24);
-  const nameH = nameSize * 1.3;
+  // The set's name, large and centered, on as many lines as it takes: wrapped as narrow as it goes
+  // in that many lines, so they come out even. Smaller only if one word is wider than the page.
+  const widestWord = Math.max(1, ...title.split(/\s+/).map((w) => width(w, COVER_NAME_SIZE, 'bold')));
+  const nameSize = Math.min(COVER_NAME_SIZE, (CONTENT_W / widestWord) * COVER_NAME_SIZE);
+  const measureName = (t: string) => width(t, nameSize, 'bold');
+  const nameLineCount = wrap(title, CONTENT_W, measureName).length;
+  let nameWidth = CONTENT_W;
+  while (nameWidth > 40 && wrap(title, nameWidth - 4, measureName).length === nameLineCount) nameWidth -= 4;
+  const nameLines = wrap(title, nameWidth, measureName);
+  const nameLine = nameSize * 1.2;
+  const nameH = nameLines.length * nameLine;
   const coverTop = PAGE_H * 0.2;
   // Where the cover's contents must end: above the QR code, if it has one.
   const qrTop = PAGE_H - MARGIN_BOTTOM - QR_SIZE - QR_CAPTION_LINE;
@@ -416,8 +427,11 @@ async function bookFront(
   const onCover = !back && contents.length <= coverRows;
 
   const cover = doc.addPage([PAGE_W, PAGE_H]);
-  const nameTop = onCover && contents.length > 0 ? coverTop : PAGE_H * 0.38;
-  draw(cover, title, (PAGE_W - width(title, nameSize, 'bold')) / 2, baselineIn(nameTop, nameH, nameSize), nameSize, 'bold');
+  // Alone on the cover, a name of several lines stays centered on where one line would be.
+  const nameTop = onCover && contents.length > 0 ? coverTop : PAGE_H * 0.38 - (nameH - nameLine) / 2;
+  nameLines.forEach((line, i) =>
+    draw(cover, line, (PAGE_W - measureName(line)) / 2, baselineIn(nameTop + i * nameLine, nameLine, nameSize), nameSize, 'bold'),
+  );
   if (qrUrl) {
     const caption = 'Scan to open this set';
     draw(cover, caption, (PAGE_W - width(caption, QR_CAPTION_SIZE, '')) / 2, baselineIn(qrTop, QR_CAPTION_LINE, QR_CAPTION_SIZE), QR_CAPTION_SIZE, '', grey);
