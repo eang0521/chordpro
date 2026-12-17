@@ -1941,9 +1941,16 @@ a.library-open:hover {
   white-space: nowrap;
 }
 
-/* Chord charts or lyrics only, under a set's songs. */
+/* A song page's view switch, on a row of its own under the toolbar. */
+.song-view-row {
+  margin: 0 0 12px;
+}
+
+/* Chords or lyrics, with Slides beside them: on a song's page and under a set's songs. */
 .set-view-switch {
-  display: flex;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .set-lyrics-header {

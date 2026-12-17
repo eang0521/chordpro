@@ -9,6 +9,8 @@ import { songKeysOf } from '../lib/chordChart';
 import { ExportView } from './ExportView';
 import { KeyControl } from './KeyControl';
 import { SlidesButton } from './SlidePresenter';
+import { SetLyrics, SetViewSwitch } from './SetLyrics';
+import { useSetView } from '../hooks/useSetView';
 
 interface Props {
   title: string;
@@ -80,6 +82,8 @@ export function SongSheet({
 }: Props) {
   // The chart (as pages, or compact) or its ChordPro text: one switch above it picks.
   const [view, setView] = useState<'page' | 'compact' | 'chordpro'>('page');
+  // Chords or lyrics, as this viewer last chose for songs and sets alike.
+  const [shown, setShown] = useSetView();
   const flatSyllables = useMemo(() => deriveFlatSyllables(blocks, arrangement), [blocks, arrangement]);
 
   return (
@@ -88,16 +92,26 @@ export function SongSheet({
         {back}
         {versions}
         <span className="toolbar-spacer" />
-        <SlidesButton
-          title={title.trim() || 'Untitled'}
-          songs={[{ title, blocks, arrangement: slideArrangement ?? arrangement, credits, sectionEdits: slideEdits, customSlides: setSlides }]}
-          onEditSection={onEditSlideSection}
-        />
         {actions}
       </div>
       {notices}
+      <div className="song-view-row">
+        <SetViewSwitch
+          view={shown}
+          onChange={setShown}
+          slides={
+            <SlidesButton
+              title={title.trim() || 'Untitled'}
+              songs={[{ title, blocks, arrangement: slideArrangement ?? arrangement, credits, sectionEdits: slideEdits, customSlides: setSlides }]}
+              onEditSection={onEditSlideSection}
+            />
+          }
+        />
+      </div>
 
-      {view === 'chordpro' ? (
+      {shown === 'lyrics' ? (
+        <SetLyrics single songs={[{ title, blocks, arrangement, lyricsArrangement: slideArrangement }]} />
+      ) : view === 'chordpro' ? (
         <>
         {/* The chart has its own key control and view switch; the text gets the same. */}
         <div className="chart-panel-actions chordpro-view-actions">

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { SetSongDocument } from '../lib/setStore';
+import type { ReactNode } from 'react';
+import type { ArrangementEntry } from '../types';
+import type { BlockMap } from '../lib/arrangement';
 import type { SetView } from '../hooks/useSetView';
 import { setLyricsText, songLyricsText, type LyricsTextOptions } from '../lib/lyricsText';
 import { useLyricsOptions } from '../hooks/useLyricsOptions';
@@ -7,11 +9,20 @@ import { useLyricsOptions } from '../hooks/useLyricsOptions';
 /** Which copy button last worked ('all' or a song's position), shown as "Copied" for a moment. */
 type CopiedTarget = 'all' | number | null;
 
+/** A song as its lyrics are shown: `lyricsArrangement` (every time each section is sung) when the
+ * chart's own arrangement leaves repeats off. */
+interface LyricsSong {
+  title: string;
+  blocks: BlockMap;
+  arrangement: ArrangementEntry[];
+  lyricsArrangement?: ArrangementEntry[];
+}
+
 /**
- * A set's songs as plain lyrics, no chords, in order: for whoever puts the words on screen, to copy
- * into their slide software one song at a time or the whole set at once.
+ * A set's songs (or one song, `single`) as plain lyrics, no chords, in order: for whoever puts the
+ * words on screen, to copy into their slide software one song at a time or the whole set at once.
  */
-export function SetLyrics({ songs }: { songs: (SetSongDocument | null)[] }) {
+export function SetLyrics({ songs, single }: { songs: (LyricsSong | null)[]; single?: boolean }) {
   const [options, setOptions] = useLyricsOptions();
   const [copied, setCopied] = useState<CopiedTarget>(null);
   const [copyFailed, setCopyFailed] = useState(false);
@@ -61,13 +72,20 @@ export function SetLyrics({ songs }: { songs: (SetSongDocument | null)[] }) {
           Repeated sections (for slides)
         </label>
         <span className="toolbar-spacer" />
-        <button onClick={() => copy(setLyricsText(present), 'all')}>{copied === 'all' ? 'Copied' : 'Copy all lyrics'}</button>
+        {single ? (
+          <button disabled={!present[0].lyrics} onClick={() => copy(present[0].lyrics, 'all')}>
+            {copied === 'all' ? 'Copied' : 'Copy lyrics'}
+          </button>
+        ) : (
+          <button onClick={() => copy(setLyricsText(present), 'all')}>{copied === 'all' ? 'Copied' : 'Copy all lyrics'}</button>
+        )}
       </div>
       {copyFailed && <p className="hint library-error">Couldn&rsquo;t copy. Select the lyrics and copy them yourself.</p>}
 
       {lyrics.map((song, i) =>
         song ? (
           <section key={i} className="set-lyrics-song">
+            {!single && (
             <div className="set-lyrics-song-header">
               <h3>
                 {i + 1}. {song.title.trim() || 'Untitled'}
@@ -76,6 +94,7 @@ export function SetLyrics({ songs }: { songs: (SetSongDocument | null)[] }) {
                 {copied === i ? 'Copied' : 'Copy'}
               </button>
             </div>
+            )}
             {song.lyrics ? <pre className="set-lyrics-text">{song.lyrics}</pre> : <p className="hint">No lyrics.</p>}
           </section>
         ) : null,
@@ -84,21 +103,30 @@ export function SetLyrics({ songs }: { songs: (SetSongDocument | null)[] }) {
   );
 }
 
-/** Switches a set between its chord charts and its lyrics alone. */
-export function SetViewSwitch({ view, onChange }: { view: SetView; onChange: (view: SetView) => void }) {
+/** Switches a song or a set between its chord charts and its lyrics alone, with the Slides button
+ * (`slides`) beside it: the three ways to see the words. */
+export function SetViewSwitch({ view, onChange, slides }: { view: SetView; onChange: (view: SetView) => void; slides?: ReactNode }) {
   return (
-    <div className="set-view-switch capo-switch" role="group" aria-label="Show">
-      <button className={`secondary ${view === 'charts' ? 'chart-toggle-active' : ''}`} aria-pressed={view === 'charts'} onClick={() => onChange('charts')}>
-        Chord charts
-      </button>
-      <button
-        className={`secondary ${view === 'lyrics' ? 'chart-toggle-active' : ''}`}
-        aria-pressed={view === 'lyrics'}
-        onClick={() => onChange('lyrics')}
-        title="Just the words, to copy into slides"
-      >
-        Lyrics only
-      </button>
+    <div className="set-view-switch">
+      <div className="capo-switch" role="group" aria-label="View">
+        <button
+          className={`secondary ${view === 'charts' ? 'chart-toggle-active' : ''}`}
+          aria-pressed={view === 'charts'}
+          onClick={() => onChange('charts')}
+          title="The chord charts"
+        >
+          Chords
+        </button>
+        <button
+          className={`secondary ${view === 'lyrics' ? 'chart-toggle-active' : ''}`}
+          aria-pressed={view === 'lyrics'}
+          onClick={() => onChange('lyrics')}
+          title="Just the words, to read or copy"
+        >
+          Lyrics
+        </button>
+      </div>
+      {slides}
     </div>
   );
 }

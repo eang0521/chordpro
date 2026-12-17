@@ -85,26 +85,33 @@ export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capo
   return (
     <section className="panel set-print" aria-label="Print">
       <div className="set-print-options">
-        <SetViewSwitch view={view} onChange={onViewChange} />
+        <SetViewSwitch
+          view={view}
+          onChange={onViewChange}
+          slides={
+            <>
+              {/* Every section each time it's sung, even a chorus the charts write out once. */}
+              <SlidesButton
+                title={name.trim() || 'Untitled set'}
+                disabled={empty}
+                songs={async () =>
+                  (await loadSongs()).map((doc) => ({
+                    title: doc.title,
+                    blocks: doc.blocks,
+                    arrangement: doc.lyricsArrangement ?? doc.arrangement,
+                    credits: doc.credits,
+                    customSlides: doc.customSlides,
+                    sectionEdits: doc.slides,
+                    entry: doc.entryIndex,
+                  }))
+                }
+                onEditSong={onEditSlides && ((song, text) => song.entry !== undefined && onEditSlides(song.entry, text))}
+              />
+            </>
+          }
+        />
         {!lyrics && <CapoChartsSwitch capoCharts={capoCharts} onChange={onCapoChartsChange} />}
         <PdfButtons output={output} disabled={empty} />
-        {/* Every section each time it's sung, even a chorus the charts write out once. */}
-        <SlidesButton
-          title={name.trim() || 'Untitled set'}
-          disabled={empty}
-          songs={async () =>
-            (await loadSongs()).map((doc) => ({
-              title: doc.title,
-              blocks: doc.blocks,
-              arrangement: doc.lyricsArrangement ?? doc.arrangement,
-              credits: doc.credits,
-              customSlides: doc.customSlides,
-              sectionEdits: doc.slides,
-              entry: doc.entryIndex,
-            }))
-          }
-          onEditSong={onEditSlides && ((song, text) => song.entry !== undefined && onEditSlides(song.entry, text))}
-        />
         <MenuPanel text="Layout" label="Paper and printing">
           {lyrics ? (
             <span className="hint set-print-format">Folded booklet (half pages)</span>
