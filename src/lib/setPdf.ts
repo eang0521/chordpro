@@ -39,7 +39,7 @@ export async function makeSetPdf(
     // A folded booklet, like the lyric book: a cover and contents by song number, then the charts,
     // numbered as in the set, a song longer than a page starting on a left-hand page.
     const [{ bookletPdf }, { pdfLib, doc, pageCounts }] = await Promise.all([import('./lyricBook'), songPages(title, pdfSongs(true))]);
-    const blob = await bookletPdf(pdfLib, title, `${title}: charts`, bookContents(songs.map((s) => s.title), book), doc, bookSlots(pageCounts, false), qrUrl);
+    const blob = await bookletPdf(pdfLib, title, `${title}: charts`, bookContents(songs.map((s) => s.title), book), doc, bookSlots(pageCounts, false), qrUrl, book.contentsOnBack);
     return { blob, filename: `${safe} - chart book.pdf` };
   }
   const blob = await generateSongsPdf(title, pdfSongs(false));

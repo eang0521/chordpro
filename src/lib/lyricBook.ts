@@ -391,13 +391,16 @@ async function bookPen(pdfLib: PdfLib, doc: PdfDocument) {
  * their own. With `qrUrl`, its QR code goes at the foot of the cover, the contents there making
  * room for it. The booklet adds a blank after them if they're an even number of pages (see
  * bookletPdf), so what follows starts on a left-hand page and each song's facing pages still face.
+ * With `onBack`, contents that fit on one page go on a page of their own, the last one made, for
+ * the booklet's back page (`back` set); longer ones stay at the front.
  */
 async function bookFront(
   pdfLib: PdfLib,
   title: string,
   contents: { title: string; number: number }[],
   qrUrl?: string,
-): Promise<PdfDocument> {
+  onBack = false,
+): Promise<{ doc: PdfDocument; back: boolean }> {
   const doc = await pdfLib.PDFDocument.create();
   const { draw, width, baselineIn, grey } = await bookPen(pdfLib, doc);
   const nameSize = Math.min(24, (CONTENT_W / Math.max(1, width(title, 24, 'bold'))) * 24);
@@ -408,7 +411,9 @@ async function bookFront(
   const coverBottom = qrUrl ? qrTop - QR_GAP : PAGE_H - MARGIN_BOTTOM;
   const coverRows = Math.floor((coverBottom - (coverTop + nameH + 28)) / CONTENTS_ROW);
   const headingH = CONTENTS_HEADING + 12;
-  const onCover = contents.length <= coverRows;
+  const pageRows = Math.floor((PAGE_H - MARGIN_BOTTOM - MARGIN_TOP - headingH) / CONTENTS_ROW);
+  const back = onBack && contents.length > 0 && contents.length <= pageRows;
+  const onCover = !back && contents.length <= coverRows;
 
   const cover = doc.addPage([PAGE_W, PAGE_H]);
   const nameTop = onCover && contents.length > 0 ? coverTop : PAGE_H * 0.38;
@@ -446,7 +451,7 @@ async function bookFront(
     draw(page, number, numberX, baseline, CONTENTS_SIZE, 'bold');
     top += CONTENTS_ROW;
   }
-  return doc;
+  return { doc, back };
 }
 
 /** `url` as a QR code `size` points square, its top left corner `top` down the page from its
@@ -475,7 +480,8 @@ async function drawQr(pdfLib: PdfLib, page: PDFPage, url: string, x: number, top
 /**
  * A booklet to print: a cover named `title` and its contents (see bookFront), then `body`'s half pages in `slots` order (a page
  * index, or null for a blank), two to each side of a letter sheet in booklet order (see
- * bookletSides), blank pages at the end making a multiple of 4. With `qrUrl`, the cover has its QR code.
+ * bookletSides), blank pages at the end making a multiple of 4. With `qrUrl`, the cover has its QR code;
+ * with `contentsOnBack`, the contents go on the back page if they fit on one (see bookFront).
  */
 export async function bookletPdf(
   pdfLib: PdfLib,
@@ -485,18 +491,23 @@ export async function bookletPdf(
   body: PdfDocument,
   slots: (number | null)[],
   qrUrl?: string,
+  contentsOnBack = false,
 ): Promise<Blob> {
-  const front = await bookFront(pdfLib, title, contents, qrUrl);
+  const { doc: front, back } = await bookFront(pdfLib, title, contents, qrUrl, contentsOnBack);
   const out = await pdfLib.PDFDocument.create();
   out.setTitle(documentTitle);
   // Saved first: subset fonts are only finished when the document is saved (see twoUp in pdfDoc).
   const frontPages = await out.embedPdf(await front.save(), front.getPageIndices());
+  const backPage = back ? frontPages.pop() : undefined;
   const bodyPages = body.getPageCount() > 0 ? await out.embedPdf(await body.save(), body.getPageIndices()) : [];
   // A blank after an even number of front pages, so the body starts on a left-hand page. Left
   // empty rather than embedded: pdf-lib can't embed a page with nothing drawn on it.
   const frontBlank = frontPages.length % 2 === 0 ? [null] : [];
   const pages = [...frontPages, ...frontBlank, ...slots.map((slot) => (slot === null ? null : bodyPages[slot]))];
-  for (const [left, right] of bookletSides(Math.ceil(pages.length / 4) * 4)) {
+  const pageCount = Math.ceil((pages.length + (backPage ? 1 : 0)) / 4) * 4;
+  // The back page: the last one, after any blanks that make up the sheets.
+  if (backPage) pages[pageCount - 1] = backPage;
+  for (const [left, right] of bookletSides(pageCount)) {
     const side = out.addPage([SHEET_W, SHEET_H]);
     if (pages[left]) side.drawPage(pages[left], { x: 0, y: 0 });
     if (pages[right]) side.drawPage(pages[right], { x: SHEET_W / 2, y: 0 });
@@ -556,7 +567,7 @@ export async function makeLyricBook(
   });
 
   const contents = bookContents(songs.map((song) => song.title), book);
-  const blob = await bookletPdf(pdfLib, title, `${title}: lyrics`, contents, pagesDoc, slots, qrUrl);
+  const blob = await bookletPdf(pdfLib, title, `${title}: lyrics`, contents, pagesDoc, slots, qrUrl, book.contentsOnBack);
   const safe = title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim() || 'Untitled set';
   return { blob, filename: `${safe} - lyric book.pdf` };
 }

@@ -6,9 +6,11 @@ export interface BookOptions {
   contents: 'alphabetical' | 'book' | 'none';
   /** A QR code for the set's share link low on the cover, to scan and open the set on a phone. */
   qrCode: boolean;
+  /** The contents on the back page instead of after the cover, when they fit on one page. */
+  contentsOnBack: boolean;
 }
 
-export const DEFAULT_BOOK_OPTIONS: BookOptions = { order: 'set', contents: 'alphabetical', qrCode: false };
+export const DEFAULT_BOOK_OPTIONS: BookOptions = { order: 'set', contents: 'alphabetical', qrCode: false, contentsOnBack: false };
 
 const byTitle = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', ignorePunctuation: true });
 const titleOf = (title: string) => title.trim() || 'Untitled';
@@ -36,5 +38,6 @@ export function readBookOptions(raw: unknown): BookOptions {
     order: value.order === 'alphabetical' ? 'alphabetical' : 'set',
     contents: value.contents === 'book' || value.contents === 'none' ? value.contents : 'alphabetical',
     qrCode: value.qrCode === true,
+    contentsOnBack: value.contentsOnBack === true,
   };
 }

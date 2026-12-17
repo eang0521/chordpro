@@ -26,6 +26,12 @@ export function BookOptionsControls({ value, onChange, qrCode }: { value: BookOp
         <option value="book">Contents in book order</option>
         <option value="none">No contents</option>
       </select>
+      {value.contents !== 'none' && (
+        <label className="chart-line-spacing chart-check" title="The contents on the back page instead of after the cover, when they fit on one page">
+          <input type="checkbox" checked={value.contentsOnBack} onChange={(e) => onChange({ ...value, contentsOnBack: e.target.checked })} />
+          <span>Contents on the back</span>
+        </label>
+      )}
       {qrCode && (
         <label
           className="chart-line-spacing chart-check"
