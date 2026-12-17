@@ -35,6 +35,9 @@ interface Props {
   /** For a set being edited: saves a song's slides as edited for the set (by its place in the
    * set), or undefined for the slides made from its words. */
   onEditSlides?: (entry: number, text: string | undefined) => void;
+  /** The set's share link, for a QR code on a booklet's cover: turning on sharing by link first if
+   * it's off, and null if that failed. Without it, there's no QR code option. */
+  shareUrl?: () => Promise<string | null>;
 }
 
 /** How a set's chord charts print: one choice standing for the sheet and how it's put together. */
@@ -62,19 +65,25 @@ function withFormat(o: PrintOptions, format: ChartFormat): PrintOptions {
  * Download PDF, and one Layout menu for both. Lyrics print as a folded lyric book; charts on full
  * or half sheets, or as a folded booklet. The same on a set being edited and on a shared link.
  */
-export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capoCharts, onCapoChartsChange, printOptions, onPrintOptionsChange, repeatsOnce, onEditSlides }: Props) {
+export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capoCharts, onCapoChartsChange, printOptions, onPrintOptionsChange, repeatsOnce, onEditSlides, shareUrl }: Props) {
   const [bookOptions, setBookOptions] = useBookOptions();
   const [lyricsOptions] = useLyricsOptions();
   const lyrics = view === 'lyrics';
-  const output = usePdfOutput(async () => {
-    if (lyrics) {
-      const { makeLyricBook } = await import('../lib/lyricBook');
-      return makeLyricBook(name, await loadSongs(), { sectionNames: lyricsOptions.sectionNames }, bookOptions);
-    }
-    return makeSetPdf(name, inChartMode(await loadSongs(), capoCharts), printOptions, bookOptions);
-  });
   const format = formatOf(printOptions);
   const booklet = lyrics || format === 'booklet';
+  const output = usePdfOutput(async () => {
+    let qrUrl: string | undefined;
+    if (booklet && bookOptions.qrCode && shareUrl) {
+      const url = await shareUrl();
+      if (!url) throw new Error("Couldn't turn on sharing for the QR code");
+      qrUrl = url;
+    }
+    if (lyrics) {
+      const { makeLyricBook } = await import('../lib/lyricBook');
+      return makeLyricBook(name, await loadSongs(), { sectionNames: lyricsOptions.sectionNames }, bookOptions, qrUrl);
+    }
+    return makeSetPdf(name, inChartMode(await loadSongs(), capoCharts), printOptions, bookOptions, qrUrl);
+  });
   const check = (label: string, title: string, checked: boolean, onChange: (on: boolean) => void) => (
     <label className="chart-line-spacing chart-check" title={title}>
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
@@ -130,7 +139,7 @@ export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capo
               <option value="booklet">Folded booklet</option>
             </select>
           )}
-          {booklet && <BookOptionsControls value={bookOptions} onChange={setBookOptions} />}
+          {booklet && <BookOptionsControls value={bookOptions} onChange={setBookOptions} qrCode={!!shareUrl} />}
           {repeatsOnce && (
             <label className="chart-line-spacing chart-check" title="Every song: each chorus and turn written out every time. Off: only the first time, to save paper">
                 <input

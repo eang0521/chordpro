@@ -135,6 +135,7 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
   /** Turns on sharing by link, saved straight away so the link works the moment it's copied or
    * scanned. The link, or null if it couldn't be saved. */
   async function startSharing(currentSet: SongSet): Promise<string | null> {
+    if (currentSet.shareToken) return shareSetUrl(currentSet.shareToken);
     const next = { ...currentSet, shareToken: currentSet.shareToken ?? makeId() };
     setSet(next);
     try {
@@ -375,6 +376,7 @@ export function SetEditor({ setStore, songStore, setId, initialSet, onBack }: Pr
       <SetPrintPanel
         name={set.name}
         loadSongs={() => loadSongs(set)}
+        shareUrl={() => startSharing(set)}
         empty={set.entries.length === 0}
         capoCharts={capoCharts}
         onCapoChartsChange={setCapoCharts}

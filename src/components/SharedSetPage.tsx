@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { KeyName } from '../types';
 import type { SetStore, SharedSet } from '../lib/setStore';
-import { inChartMode } from '../lib/setStore';
+import { inChartMode, shareSetUrl } from '../lib/setStore';
 import { songKeysOf } from '../lib/chordChart';
 import { SongSheet } from './SongSheet';
 import { SetCharts } from './SetCharts';
@@ -133,6 +133,7 @@ export function SharedSetPage({ store, token }: Props) {
         name={set.name}
         // Already loaded, with any key, font or capo changes made here.
         loadSongs={() => Promise.resolve(set.songs)}
+        shareUrl={() => Promise.resolve(shareSetUrl(token))}
         empty={set.songs.length === 0}
         capoCharts={capoCharts}
         onCapoChartsChange={setCapoCharts}

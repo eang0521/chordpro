@@ -43,6 +43,11 @@ const AFTER_HEADER = 6;
 const CONTENTS_HEADING = 18;
 const CONTENTS_SIZE = 13;
 const CONTENTS_ROW = 19;
+// The share link's QR code at the foot of the cover (see bookFront), with a line above it.
+const QR_SIZE = 96;
+const QR_CAPTION_SIZE = 9;
+const QR_CAPTION_LINE = 14;
+const QR_GAP = 16;
 
 /**
  * Which book page goes where when printing a booklet of `pageCount` pages (a multiple of 4):
@@ -369,22 +374,36 @@ async function bookPen(pdfLib: PdfLib, doc: PdfDocument) {
 /**
  * A book's first pages: the cover, with the book's name; then the contents (see bookContents),
  * if it has any, big enough to find a song quickly, on the cover if they fit or on pages of
- * their own. The booklet adds a blank after them if they're an even number of pages (see
+ * their own. With `qrUrl`, its QR code goes at the foot of the cover, the contents there making
+ * room for it. The booklet adds a blank after them if they're an even number of pages (see
  * bookletPdf), so what follows starts on a left-hand page and each song's facing pages still face.
  */
-async function bookFront(pdfLib: PdfLib, title: string, contents: { title: string; number: number }[]): Promise<PdfDocument> {
+async function bookFront(
+  pdfLib: PdfLib,
+  title: string,
+  contents: { title: string; number: number }[],
+  qrUrl?: string,
+): Promise<PdfDocument> {
   const doc = await pdfLib.PDFDocument.create();
   const { draw, width, baselineIn, grey } = await bookPen(pdfLib, doc);
   const nameSize = Math.min(24, (CONTENT_W / Math.max(1, width(title, 24, 'bold'))) * 24);
   const nameH = nameSize * 1.3;
   const coverTop = PAGE_H * 0.2;
-  const coverRows = Math.floor((PAGE_H - MARGIN_BOTTOM - (coverTop + nameH + 28)) / CONTENTS_ROW);
+  // Where the cover's contents must end: above the QR code, if it has one.
+  const qrTop = PAGE_H - MARGIN_BOTTOM - QR_SIZE - QR_CAPTION_LINE;
+  const coverBottom = qrUrl ? qrTop - QR_GAP : PAGE_H - MARGIN_BOTTOM;
+  const coverRows = Math.floor((coverBottom - (coverTop + nameH + 28)) / CONTENTS_ROW);
   const headingH = CONTENTS_HEADING + 12;
   const onCover = contents.length <= coverRows;
 
   const cover = doc.addPage([PAGE_W, PAGE_H]);
   const nameTop = onCover && contents.length > 0 ? coverTop : PAGE_H * 0.38;
   draw(cover, title, (PAGE_W - width(title, nameSize, 'bold')) / 2, baselineIn(nameTop, nameH, nameSize), nameSize, 'bold');
+  if (qrUrl) {
+    const caption = 'Scan to open this set';
+    draw(cover, caption, (PAGE_W - width(caption, QR_CAPTION_SIZE, '')) / 2, baselineIn(qrTop, QR_CAPTION_LINE, QR_CAPTION_SIZE), QR_CAPTION_SIZE, '', grey);
+    await drawQr(pdfLib, cover, qrUrl, (PAGE_W - QR_SIZE) / 2, qrTop + QR_CAPTION_LINE, QR_SIZE);
+  }
   let page = cover;
   let top = coverTop + nameH + 28;
   if (!onCover) {
@@ -394,7 +413,7 @@ async function bookFront(pdfLib: PdfLib, title: string, contents: { title: strin
     top += headingH;
   }
   for (const entry of contents) {
-    if (top + CONTENTS_ROW > PAGE_H - MARGIN_BOTTOM) {
+    if (top + CONTENTS_ROW > (page === cover ? coverBottom : PAGE_H - MARGIN_BOTTOM)) {
       page = doc.addPage([PAGE_W, PAGE_H]);
       top = MARGIN_TOP;
     }
@@ -416,10 +435,33 @@ async function bookFront(pdfLib: PdfLib, title: string, contents: { title: strin
   return doc;
 }
 
+/** `url` as a QR code `size` points square, its top left corner `top` down the page from its
+ * top: black squares drawn on the page itself, so it prints sharp. No quiet zone of its own:
+ * the page around it is blank. */
+async function drawQr(pdfLib: PdfLib, page: PDFPage, url: string, x: number, top: number, size: number) {
+  const { default: QRCode } = await import('qrcode');
+  const { modules } = QRCode.create(url, { errorCorrectionLevel: 'M' });
+  const n = modules.size;
+  const cell = size / n;
+  const color = pdfLib.rgb(0, 0, 0);
+  for (let row = 0; row < n; row++) {
+    // Each run of dark squares in a row as one rectangle.
+    for (let col = 0; col < n; ) {
+      if (!modules.get(row, col)) {
+        col++;
+        continue;
+      }
+      const start = col;
+      while (col < n && modules.get(row, col)) col++;
+      page.drawRectangle({ x: x + start * cell, y: PAGE_H - top - (row + 1) * cell, width: (col - start) * cell, height: cell, color });
+    }
+  }
+}
+
 /**
  * A booklet to print: a cover named `title` and its contents (see bookFront), then `body`'s half pages in `slots` order (a page
  * index, or null for a blank), two to each side of a letter sheet in booklet order (see
- * bookletSides), blank pages at the end making a multiple of 4.
+ * bookletSides), blank pages at the end making a multiple of 4. With `qrUrl`, the cover has its QR code.
  */
 export async function bookletPdf(
   pdfLib: PdfLib,
@@ -428,8 +470,9 @@ export async function bookletPdf(
   contents: { title: string; number: number }[],
   body: PdfDocument,
   slots: (number | null)[],
+  qrUrl?: string,
 ): Promise<Blob> {
-  const front = await bookFront(pdfLib, title, contents);
+  const front = await bookFront(pdfLib, title, contents, qrUrl);
   const out = await pdfLib.PDFDocument.create();
   out.setTitle(documentTitle);
   // Saved first: subset fonts are only finished when the document is saved (see twoUp in pdfDoc).
@@ -460,6 +503,8 @@ export async function makeLyricBook(
   setSongs: SetSongDocument[],
   options: LyricBookOptions,
   book: BookOptions = DEFAULT_BOOK_OPTIONS,
+  /** The cover's QR code: the set's share link. */
+  qrUrl?: string,
 ): Promise<MadePdf> {
   const songs = inBookOrder(setSongs, book);
   const pdfLib = await import('pdf-lib');
@@ -490,7 +535,7 @@ export async function makeLyricBook(
   });
 
   const contents = bookContents(songs.map((song) => song.title), book);
-  const blob = await bookletPdf(pdfLib, title, `${title}: lyrics`, contents, pagesDoc, pagesDoc.getPageIndices());
+  const blob = await bookletPdf(pdfLib, title, `${title}: lyrics`, contents, pagesDoc, pagesDoc.getPageIndices(), qrUrl);
   const safe = title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim() || 'Untitled set';
   return { blob, filename: `${safe} - lyric book.pdf` };
 }

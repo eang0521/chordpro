@@ -4,9 +4,11 @@ export interface BookOptions {
   order: 'set' | 'alphabetical';
   /** The contents after the cover: A to Z by title, in the book's own order, or none. */
   contents: 'alphabetical' | 'book' | 'none';
+  /** A QR code for the set's share link low on the cover, to scan and open the set on a phone. */
+  qrCode: boolean;
 }
 
-export const DEFAULT_BOOK_OPTIONS: BookOptions = { order: 'set', contents: 'alphabetical' };
+export const DEFAULT_BOOK_OPTIONS: BookOptions = { order: 'set', contents: 'alphabetical', qrCode: false };
 
 const byTitle = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', ignorePunctuation: true });
 const titleOf = (title: string) => title.trim() || 'Untitled';
@@ -33,5 +35,6 @@ export function readBookOptions(raw: unknown): BookOptions {
   return {
     order: value.order === 'alphabetical' ? 'alphabetical' : 'set',
     contents: value.contents === 'book' || value.contents === 'none' ? value.contents : 'alphabetical',
+    qrCode: value.qrCode === true,
   };
 }

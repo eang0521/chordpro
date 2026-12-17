@@ -1,7 +1,8 @@
 import type { BookOptions } from '../lib/bookOptions';
 
-/** A booklet's song order and contents (see BookOptions). */
-export function BookOptionsControls({ value, onChange }: { value: BookOptions; onChange: (value: BookOptions) => void }) {
+/** A booklet's song order and contents (see BookOptions), and with `qrCode`, whether its cover
+ * has the share link's QR code. */
+export function BookOptionsControls({ value, onChange, qrCode }: { value: BookOptions; onChange: (value: BookOptions) => void; qrCode?: boolean }) {
   return (
     <>
       <select
@@ -25,6 +26,15 @@ export function BookOptionsControls({ value, onChange }: { value: BookOptions; o
         <option value="book">Contents in book order</option>
         <option value="none">No contents</option>
       </select>
+      {qrCode && (
+        <label
+          className="chart-line-spacing chart-check"
+          title="The set's share link as a QR code at the foot of the cover, to scan with a phone. Turns on sharing by link if it's off"
+        >
+          <input type="checkbox" checked={value.qrCode} onChange={(e) => onChange({ ...value, qrCode: e.target.checked })} />
+          <span>QR code on the cover</span>
+        </label>
+      )}
     </>
   );
 }
