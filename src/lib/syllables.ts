@@ -73,8 +73,11 @@ const SECTION_KEYWORDS = [
 // joined by slashes for a part that does double duty ("Intro/Turn") — never a normal lyric line,
 // since any other trailing word fails the charset. The first keyword decides the section's type.
 const SECTION_KEYWORD_ALTS = SECTION_KEYWORDS.join('|');
+// A word before the name that tells one version of a section from another: "Short Chorus",
+// "Final Chorus", "Alt Bridge".
+const SECTION_PREFIX = '(?:(?:short|half|final|last|alt(?:ernate)?|extended|optional)\\s+)?';
 const SECTION_HEADER_RE = new RegExp(
-  `^(${SECTION_KEYWORD_ALTS})[\\s0-9ivxIVX.\\-:]*(?:/\\s*(?:${SECTION_KEYWORD_ALTS})[\\s0-9ivxIVX.\\-:]*)*$`,
+  `^${SECTION_PREFIX}(${SECTION_KEYWORD_ALTS})[\\s0-9ivxIVX.\\-:]*(?:/\\s*(?:${SECTION_KEYWORD_ALTS})[\\s0-9ivxIVX.\\-:]*)*$`,
   'i',
 );
 
@@ -95,9 +98,19 @@ function classifySectionType(keyword: string): SectionType {
 // a number: a lone "V" could be a lyric, and there's no "c2" for Chorus 2, since C2 is a chord.
 const VERSE_SHORTHAND_RE = /^vs?\.?\s*(\d+)\s*[.:]?$/i;
 
+/** "(optional)" ending a section's name. */
+export const OPTIONAL_SUFFIX_RE = /\s*\(\s*optional\s*\)\s*$/i;
+
 /** The section a heading line names ("Verse 2", "[Pre-Chorus]", "Intro/Turn"), or null for a line
  * that isn't one. */
 export function detectSectionHeader(line: string): { type: SectionType; label: string } | null {
+  // "(optional)" at the end marks a section that's only sung when a set's order has it (see
+  // isOptionalSection): it stays on the name, outside any brackets around the rest.
+  const optional = OPTIONAL_SUFFIX_RE.exec(line.trim());
+  if (optional) {
+    const header = detectSectionHeader(line.trim().slice(0, optional.index));
+    return header && { ...header, label: `${header.label} (optional)` };
+  }
   // Brackets around the whole heading go, but not the ")" closing a repeat count ("Bridge (3x)").
   const trimmed = line.trim();
   const opened = /^[[(]/.test(trimmed);
