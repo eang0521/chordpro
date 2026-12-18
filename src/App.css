@@ -2312,6 +2312,36 @@ button.arr-chip-add {
   display: block;
 }
 
+.tag-form-start-hint {
+  margin: 8px 0 0;
+}
+
+/* The tag's words, to tap the one it starts on: those before it greyed out. */
+.tag-form-word {
+  padding: 1px 3px;
+  margin: 0 1px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tag-form-word:hover {
+  background: var(--hover-bg);
+}
+
+.tag-form-word-skipped {
+  color: var(--text-dim);
+  opacity: 0.55;
+}
+
+.tag-form-word-start {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+
 .arr-tray h3 {
   margin: 0 0 8px;
   font-size: 0.85rem;

@@ -82,7 +82,8 @@ function chordSignature(block: Block): string {
 /**
  * Every chorus and turn written out the first time only: later times are left off the chart, as
  * charts are usually written. A chorus counts as sung before if the same section, or one with the
- * same words, came earlier (one with different words, a last chorus that changes, is written out);
+ * same words and chords, came earlier (one with different words or chords, a last chorus that
+ * changes or turns to the 6 minor before a tag, is written out);
  * a turn, if one with the same name and chords did. Intros and endings are always written out.
  */
 export function withChorusOnce(blocks: BlockMap, arrangement: ArrangementEntry[]): { blocks: BlockMap; arrangement: ArrangementEntry[] } {
@@ -97,7 +98,7 @@ export function withChorusOnce(blocks: BlockMap, arrangement: ArrangementEntry[]
     // A turn repeats one with the same name (its number aside) and the same chords: a midtro with
     // the intro's chords is still its own section.
     const name = block.label.trim().toLowerCase().replace(/\s*\d+$/, '');
-    const signature = chordsOnly ? `chords:${name}:${chordSignature(block)}` : `chorus:${wordsOf(block)}`;
+    const signature = chordsOnly ? `chords:${name}:${chordSignature(block)}` : `chorus:${wordsOf(block)}:${chordSignature(block)}`;
     // An intro or ending is always written out.
     if (!seen.has(signature) || (chordsOnly && !isTurn(block))) {
       seen.add(signature);

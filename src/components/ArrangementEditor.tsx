@@ -477,7 +477,7 @@ export function ArrangementEditor({ blocks, arrangement, songKey, onChange, onCl
                 <button
                   type="button"
                   className={`arr-chip arr-chip-other arr-chip-add ${tagFormOpen ? 'selected' : ''}`}
-                  title="Repeat the last lines of a section, with an ending that can go to the 6 minor until the last time"
+                  title="Repeat the last lines of a section, from any word, with the section before it turning to the 6 minor for the tag to resolve"
                   aria-expanded={tagFormOpen}
                   onClick={() => setTagFormOpen((open) => !open)}
                 >
@@ -493,8 +493,8 @@ export function ArrangementEditor({ blocks, arrangement, songKey, onChange, onCl
               songKey={songKey}
               insertAt={addAt}
               blockName={blockName}
-              onAdd={(block) => {
-                insert(block.id, addAt, { [block.id]: block });
+              onAdd={(block, leadIn) => {
+                insert(block.id, addAt, { [block.id]: block, ...(leadIn ? { [leadIn.id]: leadIn } : {}) });
                 setTagFormOpen(false);
               }}
               onCancel={() => setTagFormOpen(false)}
