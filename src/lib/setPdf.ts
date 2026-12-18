@@ -45,3 +45,25 @@ export async function makeSetPdf(
   const blob = await generateSongsPdf(title, pdfSongs(false));
   return { blob, filename: `${safe}.pdf` };
 }
+
+/** A set's charts as one Word document, in order, each song on letter pages of its own in its key,
+ * font and spacing, with its capo if it has one. Named after the set. */
+export async function makeSetWordDoc(name: string, songs: SetSongDocument[]): Promise<MadePdf> {
+  const title = name.trim() || 'Untitled set';
+  const safe = title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim() || 'Untitled set';
+  const { generateSongsWordDoc } = await import('./wordDoc');
+  const blob = await generateSongsWordDoc(
+    songs.map((doc) => ({
+      title: doc.title,
+      key: doc.key,
+      blocks: doc.blocks,
+      arrangement: doc.arrangement,
+      fontId: doc.chartFontId,
+      lineSpacing: doc.lineSpacing,
+      credits: doc.credits,
+      capo: doc.capo,
+      fitToPage: doc.printOptions.fitToPage,
+    })),
+  );
+  return { blob, filename: `${safe}.docx` };
+}

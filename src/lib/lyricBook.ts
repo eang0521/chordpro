@@ -496,6 +496,8 @@ async function drawQr(pdfLib: PdfLib, page: PDFPage, url: string, x: number, top
  * index, or null for a blank), two to each side of a letter sheet in booklet order (see
  * bookletSides), blank pages at the end making a multiple of 4. With `qrUrl`, the cover has its QR code;
  * with `contentsOnBack`, the contents go on the back page if they fit on one (see bookFront).
+ * With `halfSheets`, it isn't folded: each half page is a page of its own, in reading order, with
+ * no blanks, the contents on the back coming last.
  */
 export async function bookletPdf(
   pdfLib: PdfLib,
@@ -506,6 +508,7 @@ export async function bookletPdf(
   slots: (number | null)[],
   qrUrl?: string,
   contentsOnBack = false,
+  halfSheets = false,
 ): Promise<Blob> {
   const { doc: front, back } = await bookFront(pdfLib, title, contents, qrUrl, contentsOnBack);
   const out = await pdfLib.PDFDocument.create();
@@ -513,6 +516,13 @@ export async function bookletPdf(
   // Saved first: subset fonts are only finished when the document is saved (see twoUp in pdfDoc).
   const frontPages = await out.embedPdf(await front.save(), front.getPageIndices());
   const backPage = back ? frontPages.pop() : undefined;
+  if (halfSheets) {
+    const bodyPages = body.getPageCount() > 0 ? await out.embedPdf(await body.save(), body.getPageIndices()) : [];
+    const inOrder = [...frontPages, ...slots.flatMap((slot) => (slot === null ? [] : [bodyPages[slot]])), ...(backPage ? [backPage] : [])];
+    for (const half of inOrder) out.addPage([PAGE_W, PAGE_H]).drawPage(half, { x: 0, y: 0 });
+    const bytes = await out.save();
+    return new Blob([bytes as BlobPart], { type: 'application/pdf' });
+  }
   const bodyPages = body.getPageCount() > 0 ? await out.embedPdf(await body.save(), body.getPageIndices()) : [];
   // A blank after an even number of front pages, so the body starts on a left-hand page. Left
   // empty rather than embedded: pdf-lib can't embed a page with nothing drawn on it.
@@ -533,7 +543,7 @@ export async function bookletPdf(
 /**
  * A set's lyrics as a booklet to print: half-letter pages, two to each side of a letter sheet in
  * booklet order (see bookletSides), to print double-sided (flipping on the short edge), fold and
- * staple. The cover and contents come first (see bookFront); then the songs, numbered in the
+ * staple, or on half sheets one page each (BookOptions.lyricsHalfSheets). The cover and contents come first (see bookFront); then the songs, numbered in the
  * book's order (see BookOptions). The pages themselves aren't numbered. Choruses and turns are
  * written once unless the set's charts write them out every time.
  */
@@ -581,7 +591,7 @@ export async function makeLyricBook(
   });
 
   const contents = bookContents(songs.map((song) => song.title), book);
-  const blob = await bookletPdf(pdfLib, title, `${title}: lyrics`, contents, pagesDoc, slots, qrUrl, book.contentsOnBack);
+  const blob = await bookletPdf(pdfLib, title, `${title}: lyrics`, contents, pagesDoc, slots, qrUrl, book.contentsOnBack, book.lyricsHalfSheets);
   const safe = title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim() || 'Untitled set';
-  return { blob, filename: `${safe} - lyric book.pdf` };
+  return { blob, filename: `${safe} - ${book.lyricsHalfSheets ? 'lyric sheets' : 'lyric book'}.pdf` };
 }

@@ -12,7 +12,7 @@ export interface MadePdf {
  * Print and Download PDF for one chart or a whole set, from the same PDF: `make` builds it each
  * time either is clicked. `busy` says which is under way, and `error` why the last one failed.
  */
-export function usePdfOutput(make: () => Promise<MadePdf>) {
+export function usePdfOutput(make: () => Promise<MadePdf>, what = 'PDF') {
   const [busy, setBusy] = useState<'print' | 'download' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,7 +27,7 @@ export function usePdfOutput(make: () => Promise<MadePdf>) {
       else downloadBlob(pdf.blob, pdf.filename);
     } catch {
       job?.cancel();
-      setError("Couldn't make the PDF. Check your connection and try again.");
+      setError(`Couldn't make the ${what}. Check your connection and try again.`);
     } finally {
       setBusy(null);
     }

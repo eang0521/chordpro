@@ -1,4 +1,4 @@
-import type { IRunOptions, Paragraph } from 'docx';
+import type { IRunOptions, ISectionOptions, Paragraph } from 'docx';
 import type { ArrangementEntry, KeyName, SongCredits } from '../types';
 import type { BlockMap } from './arrangement';
 import { PAGE_FIT_SLACK_PT, TITLE_LINE_PT, fitChartSpacing, layoutChartItems } from './chartLayout';
@@ -50,8 +50,51 @@ export async function generateWordDoc(
   capo = 0,
   fitToPage = false,
 ): Promise<Blob> {
+  return generateSongsWordDoc([{ title, key, blocks, arrangement, fontId, lineSpacing: ownSpacing, credits, capo, fitToPage }]);
+}
+
+/** One song for a Word chart (see generateWordDoc). */
+export interface WordSong {
+  title: string;
+  key: KeyName;
+  blocks: BlockMap;
+  arrangement: ArrangementEntry[];
+  fontId: string;
+  lineSpacing?: number;
+  credits?: SongCredits;
+  capo?: number;
+  fitToPage?: boolean;
+}
+
+/** Several songs' charts in one .docx, as generateWordDoc lays each out: each starts a page of
+ * its own, with its own key header, page numbers and credits. Every font used travels inside. */
+export async function generateSongsWordDoc(songs: WordSong[]): Promise<Blob> {
   // Loaded on demand — the docx package is sizable and most sessions never export a Word doc.
-  const { AlignmentType, Document, Footer, Header, LineRuleType, Packer, PageNumber, Paragraph, Tab, TabStopType, TextRun } = await import('docx');
+  const docx = await import('docx');
+  const built = await Promise.all(songs.map((song) => chartSection(docx, song)));
+  const fonts = new Map(built.map((b) => [b.font.wordFont, b]));
+  const doc = new docx.Document({
+    // docx types this as a Node Buffer, but only reads it as bytes, so a Uint8Array works.
+    fonts: [...fonts.values()].flatMap((b) => (b.fontFiles ? [{ name: b.font.wordFont, data: b.fontFiles[0] as unknown as Buffer }] : [])),
+    styles: { default: { document: { run: { font: built[0]?.font.wordFont } } } },
+    sections: built.map((b) => b.section),
+  });
+  let blob = await docx.Packer.toBlob(doc);
+  for (const { font, fontFiles } of fonts.values()) {
+    if (!fontFiles) continue;
+    const [, bold, italic, boldItalic] = fontFiles;
+    blob = await embedFontStyles(blob, font.wordFont, { Bold: bold, Italic: italic, BoldItalic: boldItalic });
+  }
+  return blob;
+}
+
+/** One song's chart as a section of a Word document, with the font files it needs. */
+async function chartSection(docx: typeof import('docx'), song: WordSong) {
+  const { title, key, blocks, arrangement, fontId, credits } = song;
+  const ownSpacing = song.lineSpacing ?? 1;
+  const capo = song.capo ?? 0;
+  const fitToPage = !!song.fitToPage;
+  const { AlignmentType, Footer, Header, LineRuleType, PageNumber, Paragraph, Tab, TabStopType, TextRun } = docx;
   const font = getChordFontOption(fontId);
   await loadChordFont(font); // measuring chord positions needs the real font loaded
   // With a capo, the chords are spelled as the shapes the guitarist plays.
@@ -185,7 +228,8 @@ export async function generateWordDoc(
   // The page label sits right-aligned on the key header's line: "p. 1 of 3", then
   // "Song Name, p. 2 of 3" on later pages (Word fills in the page numbers).
   const pageLabelTab = [{ type: TabStopType.RIGHT, position: CONTENT_WIDTH_TWIPS }];
-  const pageNumber = ['p. ', PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES];
+  // Counted within the song, so each song in a set's document has its own.
+  const pageNumber = ['p. ', PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES_IN_SECTION];
   const headerRun = (children: NonNullable<IRunOptions['children']>) =>
     new TextRun({ children, italics: true, size: halfPt(KEY_SIZE_PT), font: font.wordFont });
 
@@ -194,16 +238,12 @@ export async function generateWordDoc(
     ? await Promise.all([font.files.regular, font.files.bold, font.files.italic, font.files.boldItalic].map(fetchFontFile))
     : null;
 
-  const doc = new Document({
-    // docx types this as a Node Buffer, but only reads it as bytes, so a Uint8Array works.
-    fonts: fontFiles ? [{ name: font.wordFont, data: fontFiles[0] as unknown as Buffer }] : [],
-    styles: { default: { document: { run: { font: font.wordFont } } } },
-    sections: [
-      {
+  const section: ISectionOptions = {
         properties: {
           // A separate first-page header, so the key header shows on page 1 only.
           titlePage: true,
           page: {
+            pageNumbers: { start: 1 },
             size: { width: PAGE_WIDTH_TWIPS, height: PAGE_HEIGHT_TWIPS },
             margin: {
               top: MARGIN_TOP_TWIPS,
@@ -236,11 +276,6 @@ export async function generateWordDoc(
         // The same footer on the first page and the rest (the first page has its own header).
         footers: { first: creditsFooter(), default: creditsFooter() },
         children: body,
-      },
-    ],
-  });
-  const blob = await Packer.toBlob(doc);
-  if (!fontFiles) return blob;
-  const [, bold, italic, boldItalic] = fontFiles;
-  return embedFontStyles(blob, font.wordFont, { Bold: bold, Italic: italic, BoldItalic: boldItalic });
+  };
+  return { section, font, fontFiles };
 }

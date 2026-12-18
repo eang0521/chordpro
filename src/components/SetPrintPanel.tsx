@@ -1,7 +1,7 @@
 import type { SetSongDocument } from '../lib/setStore';
 import { inChartMode } from '../lib/setStore';
 import type { PrintOptions } from '../lib/pageLayout';
-import { makeSetPdf } from '../lib/setPdf';
+import { makeSetPdf, makeSetWordDoc } from '../lib/setPdf';
 import { usePdfOutput } from '../hooks/usePdfOutput';
 import type { SetView } from '../hooks/useSetView';
 import { useBookOptions } from '../hooks/useBookOptions';
@@ -71,20 +71,30 @@ export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capo
   const lyrics = view === 'lyrics';
   const format = formatOf(printOptions);
   const booklet = lyrics || format === 'booklet';
+  // The cover's QR code, when it has one.
+  const coverQr = async (): Promise<string | undefined> => {
+    if (!booklet || !bookOptions.qrCode || !shareUrl) return undefined;
+    const url = await shareUrl();
+    if (!url) throw new Error("Couldn't turn on sharing for the QR code");
+    // Opens on what the booklet is: a lyric book's on the lyrics, a chart booklet's on the charts.
+    return `${url}/${lyrics ? 'lyrics' : 'charts'}`;
+  };
   const output = usePdfOutput(async () => {
-    let qrUrl: string | undefined;
-    if (booklet && bookOptions.qrCode && shareUrl) {
-      const url = await shareUrl();
-      if (!url) throw new Error("Couldn't turn on sharing for the QR code");
-      // Opens on what the booklet is: a lyric book's on the lyrics, a chart booklet's on the charts.
-      qrUrl = `${url}/${lyrics ? 'lyrics' : 'charts'}`;
-    }
+    const qrUrl = await coverQr();
     if (lyrics) {
       const { makeLyricBook } = await import('../lib/lyricBook');
       return makeLyricBook(name, await loadSongs(), { sectionNames: lyricsOptions.sectionNames }, bookOptions, qrUrl);
     }
     return makeSetPdf(name, inChartMode(await loadSongs(), capoCharts), printOptions, bookOptions, qrUrl);
   });
+  // The same as a Word document, to edit: the lyric book on half pages, or the charts on letter pages.
+  const word = usePdfOutput(async () => {
+    if (lyrics) {
+      const { makeLyricBookDocx } = await import('../lib/lyricBookDocx');
+      return makeLyricBookDocx(name, await loadSongs(), { sectionNames: lyricsOptions.sectionNames }, bookOptions, await coverQr());
+    }
+    return makeSetWordDoc(name, inChartMode(await loadSongs(), capoCharts));
+  }, 'Word document');
   const check = (label: string, title: string, checked: boolean, onChange: (on: boolean) => void) => (
     <label className="chart-line-spacing chart-check" title={title}>
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
@@ -122,9 +132,26 @@ export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capo
         />
         {!lyrics && <CapoChartsSwitch capoCharts={capoCharts} onChange={onCapoChartsChange} />}
         <PdfButtons output={output} disabled={empty} />
+        <button
+          className="secondary"
+          disabled={empty || word.busy !== null}
+          onClick={word.download}
+          title={lyrics ? 'The lyric book as a Word document on half pages, to edit before printing' : 'The charts as a Word document on letter pages, to edit before printing'}
+        >
+          {word.busy === 'download' ? 'Making Word doc…' : 'Download Word'}
+        </button>
         <MenuPanel text="Layout" label="Paper and printing">
           {lyrics ? (
-            <span className="hint set-print-format">Folded booklet (half pages)</span>
+            <select
+              className="chart-font-select"
+              aria-label="Format"
+              title="Folded into a booklet, or one half page to each half sheet, in order"
+              value={bookOptions.lyricsHalfSheets ? 'half' : 'booklet'}
+              onChange={(e) => setBookOptions({ ...bookOptions, lyricsHalfSheets: e.target.value === 'half' })}
+            >
+              <option value="booklet">Folded booklet</option>
+              <option value="half">Half sheets</option>
+            </select>
           ) : (
             <select
               className="chart-font-select"
@@ -157,10 +184,14 @@ export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capo
             check('Chords on first verse only', 'Later verses print just their lyrics, to save room', printOptions.collapseVerseChords, (on) =>
               onPrintOptionsChange({ ...printOptions, collapseVerseChords: on }),
             )}
-          {booklet && <p className="hint set-print-format">Print double-sided, flipping on the short edge, then fold the stack in half and staple.</p>}
+          {booklet && !(lyrics && bookOptions.lyricsHalfSheets) && (
+            <p className="hint set-print-format">Print double-sided, flipping on the short edge, then fold the stack in half and staple.</p>
+          )}
+          {lyrics && bookOptions.lyricsHalfSheets && <p className="hint set-print-format">Print on half-letter paper (5.5 × 8.5 in), one page to each sheet.</p>}
         </MenuPanel>
       </div>
       {output.error && <p className="hint library-error">{output.error}</p>}
+      {word.error && <p className="hint library-error">{word.error}</p>}
     </section>
   );
 }

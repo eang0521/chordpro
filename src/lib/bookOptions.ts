@@ -8,9 +8,11 @@ export interface BookOptions {
   qrCode: boolean;
   /** The contents on the back page instead of after the cover, when they fit on one page. */
   contentsOnBack: boolean;
+  /** The lyric book on half sheets, one page to each in reading order, instead of folded. */
+  lyricsHalfSheets: boolean;
 }
 
-export const DEFAULT_BOOK_OPTIONS: BookOptions = { order: 'set', contents: 'alphabetical', qrCode: false, contentsOnBack: false };
+export const DEFAULT_BOOK_OPTIONS: BookOptions = { order: 'set', contents: 'alphabetical', qrCode: false, contentsOnBack: false, lyricsHalfSheets: false };
 
 const byTitle = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', ignorePunctuation: true });
 const titleOf = (title: string) => title.trim() || 'Untitled';
@@ -39,5 +41,6 @@ export function readBookOptions(raw: unknown): BookOptions {
     contents: value.contents === 'book' || value.contents === 'none' ? value.contents : 'alphabetical',
     qrCode: value.qrCode === true,
     contentsOnBack: value.contentsOnBack === true,
+    lyricsHalfSheets: value.lyricsHalfSheets === true,
   };
 }
