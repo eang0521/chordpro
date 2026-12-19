@@ -49,7 +49,7 @@ const FEATURES = [
   },
   {
     title: 'Slides for the projector',
-    body: 'Every song and set becomes lyric slides by itself. Reshape them in a reflow editor, pick a background, and present full screen or in a window for the projector.',
+    body: 'Your charts double as lyric slides, so no one retypes the words. Reshape them as text, then run the whole set on the projector straight from the browser.',
   },
   {
     title: 'Lyric books',
@@ -155,8 +155,8 @@ export function Landing({ draftTitle, onStart, onBrowse, onSignIn }: Props) {
         <div className="landing-section-head">
           <h2 id="landing-slides-title">Slides, made from the same song</h2>
           <p className="hint">
-            The words go on lyric slides by themselves. Reshape any of them as text, then run them on the projector
-            from the same page.
+            Chart a song once and its slides are ready, for every set it&rsquo;s in. No retyping lyrics into
+            presentation software.
           </p>
         </div>
         <SlidesDemo />

@@ -104,8 +104,8 @@ export function SlidesDemo() {
           {scene === 0 && (
             <div className="demo-pane sdemo-made" key="made">
               <div className="sdemo-made-head">
-                <h3>Slides from the chart, by themselves</h3>
-                <p className="demo-hint">All capitals, no commas or periods, up to four lines a slide, in the order the song is sung.</p>
+                <h3>Ready the moment the chart is</h3>
+                <p className="demo-hint">No one retypes the words. Every verse and chorus comes in the order you sing them, and a whole set&rsquo;s slides come together at once.</p>
               </div>
               <div className="sdemo-made-body">
                 <div className="sdemo-chart">
@@ -151,10 +151,10 @@ export function SlidesDemo() {
           {scene === 1 && (
             <div className="demo-pane" key="reflow">
               <div className="sdemo-reflow-head">
-                <h3>Reshape them as text</h3>
+                <h3>Reshape any slide as text</h3>
                 {split && <span className="sdemo-edited">Edited slides</span>}
               </div>
-              <p className="demo-hint">A blank line starts a new slide, and [a name] starts a section. The slides change as you type.</p>
+              <p className="demo-hint">Move a line break and the slides follow as you type. Edit a song&rsquo;s slides once, and every set it&rsquo;s in uses them.</p>
               <div className="sdemo-reflow">
                 <div className="demo-input sdemo-reflow-text demo-focused">
                   {editorLines.map((line, i) => (
@@ -180,7 +180,7 @@ export function SlidesDemo() {
           {scene === 2 && (
             <div className="demo-pane" key="present">
               <div className="sdemo-present-bar">
-                <h3>Present on the projector</h3>
+                <h3>Run them from the browser</h3>
                 <span className={`demo-input demo-select sdemo-look ${choosingLook ? 'demo-focused' : ''}`}>Look: {look.name}</span>
                 <span className={`demo-button demo-button-outline ${black ? 'sdemo-black-on' : ''}`}>Black</span>
                 <span className="demo-button">Present</span>
