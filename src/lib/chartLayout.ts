@@ -1,10 +1,12 @@
-import type { DocSection } from './chordChart';
+import type { ChartLineRow, DocSection, PlacedLine } from './chordChart';
 import type { SectionType } from '../types';
 import { isChordOnly, layoutLine } from './chordChart';
+import { wrapLyric } from './lyricWrap';
 import type { TextMeasure } from './pageLayout';
 import {
   CHORD_LINE_PT,
   LYRIC_LINE_PT,
+  LYRIC_SIZE_PT,
   MAX_LINE_SPACING,
   MIN_LINE_SPACING,
   SECTION_GAP_PT,
@@ -35,6 +37,23 @@ export type LayoutItem =
   | { kind: 'row'; height: number; label: string | null; lines: PrintedLine[]; gapBefore: number; type?: SectionType };
 
 /**
+ * A row laid out within `width`. A lyric sheet's row (`plainLyrics`, no chords) that's too long
+ * breaks as the lyric book's lines do: at punctuation or near the middle, each piece at the margin
+ * with a capital. A chart's row breaks as `layoutLine` does.
+ */
+export function layoutRow(
+  row: ChartLineRow,
+  measure: TextMeasure,
+  breakMeasure: TextMeasure,
+  width: number,
+  plainLyrics: boolean,
+): PlacedLine[] {
+  if (!plainLyrics || row.repeat) return layoutLine(row.tokens, measure, width, row.repeat, breakMeasure);
+  const [whole] = layoutLine(row.tokens, measure, Infinity);
+  return wrapLyric(whole.lyricLine, width, (t) => breakMeasure(t, LYRIC_SIZE_PT, '')).map((lyricLine) => ({ lyricLine, chords: [] }));
+}
+
+/**
  * Lays out the chart as items with their heights in points, grouped by section so pagination
  * keeps sections whole. `measure` places the chords; `pageMeasure` decides where lines wrap (see
  * the PDF export for why those can differ).
@@ -47,6 +66,8 @@ export function layoutChartItems(
   lineSpacing: number,
   // The title line and the gap below it (a half sheet's title is smaller).
   titleHeight = TITLE_LINE_PT + TITLE_GAP_PT,
+  // A lyric sheet: long lines break as the lyric book's do (see layoutRow).
+  plainLyrics = false,
 ): { items: LayoutItem[]; groups: number[][] } {
   const chordLine = CHORD_LINE_PT * lineSpacing;
   const lyricLine = LYRIC_LINE_PT * lineSpacing;
@@ -61,7 +82,7 @@ export function layoutChartItems(
       items.push({ kind: 'row', height: lyricLine + sectionGap, label: section.label, lines: [], gapBefore: 0 });
     }
     section.lineRows.forEach((row, i) => {
-      const lines = layoutLine(row.tokens, measure, lyricWidth, row.repeat, pageMeasure);
+      const lines = layoutRow(row, measure, pageMeasure, lyricWidth, plainLyrics);
       const isLast = i === section.lineRows.length - 1;
       // A blank line splitting the section into parts: the same space as between sections.
       const gapBefore = row.gapBefore && i > 0 ? sectionGap : 0;

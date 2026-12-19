@@ -248,11 +248,11 @@ async function addSongPages(
   const footerTop = PAGE_HEIGHT - pt(CREDIT_BOTTOM_TWIPS) - footer.lines.length * creditLine;
   const titleHeight = geometry.titleLinePt + geometry.titleGapPt;
   // Fit to page: the roomiest spacing that fits, worked out the same way as the preview's.
-  const atOne = printOptions?.fitToPage ? layoutChartItems(sections, measure, pageMeasure, lyricWidth, 1, titleHeight) : null;
+  const atOne = printOptions?.fitToPage ? layoutChartItems(sections, measure, pageMeasure, lyricWidth, 1, titleHeight, !!lyricsOnly) : null;
   const lineSpacing = atOne ? fitChartSpacing(atOne.items, atOne.groups, contentHeight).spacing : ownSpacing;
   const chordLine = CHORD_LINE_PT * lineSpacing;
   const lyricLine = LYRIC_LINE_PT * lineSpacing;
-  const { items, groups } = layoutChartItems(sections, measure, pageMeasure, lyricWidth, lineSpacing, titleHeight);
+  const { items, groups } = layoutChartItems(sections, measure, pageMeasure, lyricWidth, lineSpacing, titleHeight, !!lyricsOnly);
 
   const black = rgb(0.1, 0.1, 0.1);
   // Positions are tracked down from the page top; PDF coordinates run up from the bottom.

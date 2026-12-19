@@ -1,8 +1,8 @@
 import type { IRunOptions, ISectionOptions, Paragraph } from 'docx';
 import type { ArrangementEntry, KeyName, SongCredits } from '../types';
 import type { BlockMap } from './arrangement';
-import { PAGE_FIT_SLACK_PT, TITLE_LINE_PT, fitChartSpacing, layoutChartItems } from './chartLayout';
-import { capoShapeKey, chartSections, continuedTitle, isChordOnly, keyHeaderText, layoutLine, lyricsOnlySections } from './chordChart';
+import { PAGE_FIT_SLACK_PT, TITLE_LINE_PT, fitChartSpacing, layoutChartItems, layoutRow } from './chartLayout';
+import { capoShapeKey, chartSections, continuedTitle, isChordOnly, keyHeaderText, lyricsOnlySections } from './chordChart';
 import { fetchFontFile, getChordFontOption, loadChordFont } from './chordFonts';
 import { embedFontStyles } from './docxFonts';
 import { creditLines } from './credits';
@@ -111,9 +111,9 @@ async function chartSection(docx: typeof import('docx'), song: WordSong) {
   // Word paginates the doc itself, but it breaks where the preview does (sections are kept
   // together), so the preview's page count says whether the chart needs page labels at all.
   const contentHeightPt = (PAGE_HEIGHT_TWIPS - MARGIN_TOP_TWIPS - footer.marginBottomTwips) / 20;
-  const atOne = fitToPage ? layoutChartItems(sections, measure, measure, lyricWidthPt, 1) : null;
+  const atOne = fitToPage ? layoutChartItems(sections, measure, measure, lyricWidthPt, 1, undefined, !!lyricsOnly) : null;
   const lineSpacing = atOne ? fitChartSpacing(atOne.items, atOne.groups, contentHeightPt).spacing : ownSpacing;
-  const { items, groups } = layoutChartItems(sections, measure, measure, lyricWidthPt, lineSpacing);
+  const { items, groups } = layoutChartItems(sections, measure, measure, lyricWidthPt, lineSpacing, undefined, !!lyricsOnly);
   const multiPage = paginateByHeight(items.map((item) => item.height), groups, contentHeightPt + PAGE_FIT_SLACK_PT).length > 1;
 
   const exactLine = (pt: number, afterPt = 0, beforePt = 0) => ({
@@ -150,7 +150,7 @@ async function chartSection(docx: typeof import('docx'), song: WordSong) {
     // A row's first piece carries the space for a blank line splitting the section (not on the
     // section's first row).
     const pieces = section.lineRows.flatMap((row, r) =>
-      layoutLine(row.tokens, measure, lyricWidthPt, row.repeat).map((placed, j) => ({
+      layoutRow(row, measure, measure, lyricWidthPt, !!lyricsOnly).map((placed, j) => ({
         placed,
         gapBefore: j === 0 && r > 0 && row.gapBefore ? SECTION_GAP_PT : 0,
       })),
