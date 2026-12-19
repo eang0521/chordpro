@@ -147,7 +147,8 @@ export function AddSongDemo() {
         <div className="demo-stage">
           {step === 0 && (
             <div className="demo-pane" key="lyrics">
-              <h3>1. Song &amp; lyrics</h3>
+              <h3>Start with just the words</h3>
+              <p className="demo-hint">Paste them from anywhere. No chord symbols to line up over the lyrics.</p>
               <div className="demo-fields">
                 <div className="demo-field">
                   <span className="demo-label">Title</span>
@@ -174,8 +175,8 @@ export function AddSongDemo() {
 
           {step === 1 && (
             <div className="demo-pane" key="syllables">
-              <h3>2. Review syllables</h3>
-              <p className="demo-hint">Each word is split into the syllables you sing. Click a word to fix a break.</p>
+              <h3>Chords land on the exact syllable</h3>
+              <p className="demo-hint">The words are split the way they&rsquo;re sung, so every chord sits right where it changes.</p>
               <div className="demo-verse demo-chips">
                 <div className="demo-section-label">Verse 1</div>
                 {LINES.map((line, i) => (
@@ -201,9 +202,10 @@ export function AddSongDemo() {
 
           {step === 2 && (
             <div className="demo-pane" key="chords">
-              <h3>3. Place chords</h3>
+              <h3>Tap the chords in as you sing</h3>
               <p className="demo-hint">
-                <kbd>Space</kbd> moves to the next syllable, <kbd>1</kbd>&ndash;<kbd>7</kbd> places a chord.
+                <kbd>Space</kbd> follows along the song and <kbd>1</kbd>&ndash;<kbd>7</kbd> drop chords by number, so a song is
+                charted in one pass.
               </p>
               <div className="demo-palette">
                 {PALETTES.G.map((chord, i) => (
@@ -222,7 +224,7 @@ export function AddSongDemo() {
           {step === 3 && (
             <div className="demo-pane" key="export">
               <div className="demo-export-bar">
-                <h3>4. Print &amp; share</h3>
+                <h3>Ready in any key</h3>
                 <span className="demo-label">Key</span>
                 <span className={`demo-input demo-select demo-key-select ${choosingKey ? 'demo-focused' : ''}`} key={songKey}>
                   {songKey} Major
@@ -230,6 +232,7 @@ export function AddSongDemo() {
                 <span className="demo-button">Print</span>
                 <span className="demo-button demo-button-outline">Download</span>
               </div>
+              <p className="demo-hint">Chords are kept by number, so a new key rewrites every one of them for you.</p>
               <div className="demo-paper">
                 <div className="demo-paper-key">Key of {songKey}</div>
                 <div className="demo-paper-title">AMAZING GRACE</div>

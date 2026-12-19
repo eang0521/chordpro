@@ -144,8 +144,7 @@ export function Landing({ draftTitle, onStart, onBrowse, onSignIn }: Props) {
         <div className="landing-section-head">
           <h2 id="landing-watch-title">Watch a song come together</h2>
           <p className="hint">
-            Type in the words, check the syllables, tap the chords on with the number keys, and the chart is ready, in
-            any key.
+            One sing-through charts the song, and it&rsquo;s ready in every key the band will ever play it in.
           </p>
         </div>
         <AddSongDemo />
