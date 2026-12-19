@@ -3443,3 +3443,281 @@ textarea.slides-editor-text.slides-section-text {
   min-height: 44px;
   font-size: 1rem;
 }
+
+/* The animated walk through the slides (components/SlidesDemo.tsx), in the add-song demo's
+   window (see .demo-window). */
+.slides-demo {
+  position: relative;
+  margin: 0 auto;
+  max-width: 720px;
+  width: 100%;
+}
+
+.sdemo-stage {
+  height: 410px;
+}
+
+.sdemo-thumb {
+  position: relative;
+  border-radius: 4px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  transition: outline-color 0.25s;
+}
+
+.sdemo-thumb .slide {
+  border-radius: 4px;
+}
+
+.sdemo-thumb-current {
+  outline-color: var(--accent);
+}
+
+.sdemo-thumb-caption {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.68rem;
+  color: var(--text-dim);
+}
+
+.sdemo-thumb-placeholder {
+  aspect-ratio: 16 / 9;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  margin-bottom: calc(0.68rem * 1.5 + 3px);
+}
+
+.sdemo-pop {
+  animation: demo-chord-in 0.4s ease-out;
+}
+
+.sdemo-made-head .demo-hint {
+  margin-bottom: 14px;
+}
+
+.sdemo-made-body {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) auto minmax(0, 1.6fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.sdemo-chart {
+  background: var(--paper);
+  color: var(--paper-ink);
+  box-shadow: var(--page-shadow);
+  border-radius: 2px;
+  padding: 12px 14px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.sdemo-chart .demo-paper-title {
+  font-size: 0.95rem;
+}
+
+.sdemo-chart-section {
+  margin-top: 6px;
+}
+
+.sdemo-chart .demo-section-label {
+  margin-bottom: 1px;
+  font-size: 0.6rem;
+}
+
+.sdemo-chart-more {
+  margin-top: 6px;
+  font-weight: 400;
+  font-style: italic;
+  color: #66635c;
+}
+
+.sdemo-arrow {
+  align-self: center;
+  font-size: 1.6rem;
+  color: var(--accent);
+}
+
+.sdemo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+
+.sdemo-reflow-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.sdemo-reflow-head h3 {
+  margin: 0;
+}
+
+.sdemo-edited {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 1px 8px;
+  animation: demo-chord-in 0.35s ease-out;
+}
+
+.sdemo-reflow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.sdemo-reflow-text {
+  height: 280px;
+  overflow: hidden;
+  font-family: 'Cascadia Code', Consolas, monospace;
+  font-size: 0.72rem;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.sdemo-reflow-section {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.sdemo-reflow-preview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+
+.sdemo-present-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.sdemo-present-bar h3 {
+  margin: 0 auto 0 0;
+}
+
+.sdemo-look {
+  min-height: 0;
+  padding: 5px 10px;
+  font-size: 0.8rem;
+  width: 9.5em;
+}
+
+.sdemo-black-on {
+  background: var(--ink-line);
+  color: var(--panel-bg);
+}
+
+.sdemo-present {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.sdemo-now {
+  position: relative;
+}
+
+.sdemo-now .slide,
+.sdemo-side .slide {
+  border-radius: 4px;
+}
+
+.sdemo-caption {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-dim);
+  margin-bottom: 4px;
+}
+
+.sdemo-keypress {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  font-size: 0.95rem;
+  padding: 3px 10px;
+  background: var(--panel-bg);
+  color: var(--text);
+  box-shadow: var(--page-shadow);
+  animation: demo-chord-in 0.25s ease-out;
+}
+
+.sdemo-more {
+  aspect-ratio: 16 / 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  color: var(--text-dim);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.sdemo-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.sdemo-strip .sdemo-thumb-caption {
+  font-size: 0.6rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 560px) {
+  .sdemo-stage {
+    height: 470px;
+  }
+
+  .sdemo-made-body,
+  .sdemo-reflow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sdemo-arrow {
+    display: none;
+  }
+
+  .sdemo-chart {
+    display: none;
+  }
+
+  .sdemo-reflow-text {
+    height: 150px;
+  }
+
+  .sdemo-present {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sdemo-side {
+    display: none;
+  }
+
+  .sdemo-strip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .sdemo-strip .sdemo-thumb:nth-child(n + 5) {
+    display: none;
+  }
+
+  .sdemo-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

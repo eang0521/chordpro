@@ -2,50 +2,10 @@ import { useState } from 'react';
 import type { KeyName } from '../types';
 import { ChordChartView } from './ChordChartView';
 import { AddSongDemo } from './AddSongDemo';
-import { parseChordProText } from '../lib/chordproParser';
+import { SlidesDemo } from './SlidesDemo';
 import { DEFAULT_PRINT_OPTIONS, type PrintOptions } from '../lib/pageLayout';
 import { DEFAULT_CHORD_FONT_ID } from '../lib/chordFonts';
-import { EMPTY_CREDITS } from '../lib/credits';
-
-/** A public-domain hymn (John Newton, 1779; last verse John P. Rees, 1859), so the sample chart
- * is the real chart engine with nothing anyone owns. */
-const SAMPLE_CHORDPRO = `{title: Amazing Grace}
-{key: G}
-{lyricist: John Newton}
-{start_of_verse: Verse 1}
-A[G]mazing [G7]grace! How [C]sweet the [G]sound
-That saved a wretch like [D]me!
-I [G]once was [G7]lost, but [C]now am [G]found;
-Was [Em]blind, but [D]now I [G]see.
-{end_of_verse}
-{start_of_verse: Verse 2}
-'Twas [G]grace that [G7]taught my [C]heart to [G]fear,
-And grace my fears re[D]lieved;
-How [G]precious [G7]did that [C]grace ap[G]pear
-The [Em]hour I [D]first be[G]lieved!
-{end_of_verse}
-{start_of_verse: Verse 3}
-Through [G]many [G7]dangers, [C]toils and [G]snares,
-I have already [D]come;
-'Tis [G]grace hath [G7]brought me [C]safe thus [G]far,
-And [Em]grace will [D]lead me [G]home.
-{end_of_verse}
-{start_of_verse: Verse 4}
-When [G]we've been [G7]there ten [C]thousand [G]years,
-Bright shining as the [D]sun,
-We've [G]no less [G7]days to [C]sing God's [G]praise
-Than [Em]when we'd [D]first be[G]gun.
-{end_of_verse}`;
-
-function sampleSong() {
-  const parsed = parseChordProText(SAMPLE_CHORDPRO, 'Amazing Grace', 'G');
-  return {
-    key: parsed.key,
-    blocks: Object.fromEntries(parsed.blocks.map((b) => [b.id, b])),
-    arrangement: parsed.arrangement,
-    credits: parsed.credits ?? EMPTY_CREDITS,
-  };
-}
+import { sampleSong } from '../lib/sampleSong';
 
 const STEPS = [
   {
@@ -88,8 +48,12 @@ const FEATURES = [
     body: 'Put songs in order, each in the key you’ll play it, then print the whole set double-sided like a book, or share it with the band by link.',
   },
   {
-    title: 'Lyric books and slides',
-    body: 'Print a set as a numbered lyric book with its contents, or get the lyrics alone to paste into your presentation slides.',
+    title: 'Slides for the projector',
+    body: 'Every song and set becomes lyric slides by itself. Reshape them in a reflow editor, pick a background, and present full screen or in a window for the projector.',
+  },
+  {
+    title: 'Lyric books',
+    body: 'Print a set as a numbered lyric book or a folded booklet, with its contents and a QR code for the set on the cover.',
   },
   {
     title: 'Arrange by dragging',
@@ -185,6 +149,17 @@ export function Landing({ draftTitle, onStart, onBrowse, onSignIn }: Props) {
           </p>
         </div>
         <AddSongDemo />
+      </section>
+
+      <section aria-labelledby="landing-slides-title">
+        <div className="landing-section-head">
+          <h2 id="landing-slides-title">Slides, made from the same song</h2>
+          <p className="hint">
+            The words go on lyric slides by themselves. Reshape any of them as text, then run them on the projector
+            from the same page.
+          </p>
+        </div>
+        <SlidesDemo />
       </section>
 
       <section className="landing-demo" aria-labelledby="landing-demo-title">

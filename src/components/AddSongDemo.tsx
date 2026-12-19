@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import { useDemoClock } from '../hooks/useDemoClock';
 
 /**
  * The home page's walk through adding a song: the lyrics typed in, split into syllables, chords
@@ -76,37 +77,6 @@ function stepAt(t: number): number {
   return 3;
 }
 
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  useEffect(() => {
-    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const sync = () => setReduced(query.matches);
-    query.addEventListener('change', sync);
-    return () => query.removeEventListener('change', sync);
-  }, []);
-  return reduced;
-}
-
-/** Milliseconds into the loop, advancing only while `running`. */
-function useLoopClock(running: boolean): number {
-  const [t, setT] = useState(0);
-  const offset = useRef(0);
-  useEffect(() => {
-    if (!running) return;
-    let frame = 0;
-    const started = performance.now() - offset.current;
-    const tick = (now: number) => {
-      const next = (now - started) % T.end;
-      offset.current = next;
-      setT(next);
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [running]);
-  return t;
-}
-
 function ChordLines({ songKey, chordShown, cursor }: { songKey: DemoKey; chordShown: (s: Syllable) => boolean; cursor: number | null }) {
   const palette = PALETTES[songKey];
   return (
@@ -138,20 +108,8 @@ function ChordLines({ songKey, chordShown, cursor }: { songKey: DemoKey; chordSh
 }
 
 export function AddSongDemo() {
-  const reducedMotion = usePrefersReducedMotion();
   const [paused, setPaused] = useState(false);
-  const [onScreen, setOnScreen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const observer = new IntersectionObserver(([entry]) => setOnScreen(entry.isIntersecting), { threshold: 0.2 });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  const clock = useLoopClock(onScreen && !paused && !reducedMotion);
+  const { ref, t: clock, reducedMotion } = useDemoClock<HTMLElement>(T.end, paused);
   // With reduced motion, just the finished chart.
   const t = reducedMotion ? T.toExport + 1000 : clock;
   const step = stepAt(t);
