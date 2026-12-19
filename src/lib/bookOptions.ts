@@ -1,4 +1,12 @@
-/** How a set's booklets (the lyric book and the chart booklet) are put together. */
+/** How a set's lyrics print: a folded lyric book; its half pages one to each half sheet; or, not
+ * as a book, the chord charts' layout with no chords on full letter sheets, single- or
+ * double-sided. */
+export type LyricsFormat = 'booklet' | 'half' | 'letter' | 'letter-double';
+
+const LYRICS_FORMATS: LyricsFormat[] = ['booklet', 'half', 'letter', 'letter-double'];
+
+/** How a set's booklets (the lyric book and the chart booklet) are put together, and the paper
+ * its lyrics print on. */
 export interface BookOptions {
   /** The songs in the set's order, or A to Z by title. Numbered in that order either way. */
   order: 'set' | 'alphabetical';
@@ -8,11 +16,11 @@ export interface BookOptions {
   qrCode: boolean;
   /** The contents on the back page instead of after the cover, when they fit on one page. */
   contentsOnBack: boolean;
-  /** The lyric book on half sheets, one page to each in reading order, instead of folded. */
-  lyricsHalfSheets: boolean;
+  /** How the lyrics print (see LyricsFormat). */
+  lyricsFormat: LyricsFormat;
 }
 
-export const DEFAULT_BOOK_OPTIONS: BookOptions = { order: 'set', contents: 'alphabetical', qrCode: false, contentsOnBack: false, lyricsHalfSheets: false };
+export const DEFAULT_BOOK_OPTIONS: BookOptions = { order: 'set', contents: 'alphabetical', qrCode: false, contentsOnBack: false, lyricsFormat: 'booklet' };
 
 const byTitle = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', ignorePunctuation: true });
 const titleOf = (title: string) => title.trim() || 'Untitled';
@@ -35,12 +43,17 @@ export function bookContents(titles: string[], options: BookOptions): { title: s
 
 /** Reads saved options, anything missing or unknown as the default. */
 export function readBookOptions(raw: unknown): BookOptions {
-  const value = (raw ?? {}) as Partial<Record<keyof BookOptions, unknown>>;
+  const value = (raw ?? {}) as Partial<Record<keyof BookOptions | 'lyricsHalfSheets', unknown>>;
   return {
     order: value.order === 'alphabetical' ? 'alphabetical' : 'set',
     contents: value.contents === 'book' || value.contents === 'none' ? value.contents : 'alphabetical',
     qrCode: value.qrCode === true,
     contentsOnBack: value.contentsOnBack === true,
-    lyricsHalfSheets: value.lyricsHalfSheets === true,
+    // Saved before there were full sheets: half sheets, or the booklet.
+    lyricsFormat: LYRICS_FORMATS.includes(value.lyricsFormat as LyricsFormat)
+      ? (value.lyricsFormat as LyricsFormat)
+      : value.lyricsHalfSheets === true
+        ? 'half'
+        : 'booklet',
   };
 }

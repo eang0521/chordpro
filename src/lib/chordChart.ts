@@ -167,6 +167,21 @@ export function collapseVerseChords(sections: DocSection[]): CollapsedSections {
   return { sections: collapsed, differing, firstVerse: first.label || 'the first verse' };
 }
 
+/**
+ * The chart's sections with no chords, for lyric sheets: every line's chords taken off, lines
+ * and sections that were only chords (a turn, an intro) left out, and without `sectionNames`
+ * no section labels either.
+ */
+export function lyricsOnlySections(sections: DocSection[], sectionNames: boolean): DocSection[] {
+  return sections
+    .map((section) => ({
+      ...section,
+      label: sectionNames ? section.label : '',
+      lineRows: section.lineRows.map(withoutChords).filter((row) => row.tokens.some((t) => t.text.trim())),
+    }))
+    .filter((section) => section.lineRows.length > 0);
+}
+
 /** The arrangement without its slides-only sections (a short chorus only the slides show), unless
  * that would leave nothing to print. */
 export function chartArrangement(blocks: BlockMap, arrangement: ArrangementEntry[]): ArrangementEntry[] {

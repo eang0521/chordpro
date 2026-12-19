@@ -1,7 +1,8 @@
 import type { SetSongDocument } from '../lib/setStore';
 import { inChartMode } from '../lib/setStore';
 import type { PrintOptions } from '../lib/pageLayout';
-import { makeSetPdf, makeSetWordDoc } from '../lib/setPdf';
+import { makeSetLyricSheets, makeSetLyricSheetsWordDoc, makeSetPdf, makeSetWordDoc } from '../lib/setPdf';
+import type { LyricsFormat } from '../lib/bookOptions';
 import { usePdfOutput } from '../hooks/usePdfOutput';
 import type { SetView } from '../hooks/useSetView';
 import { useBookOptions } from '../hooks/useBookOptions';
@@ -62,15 +63,20 @@ function withFormat(o: PrintOptions, format: ChartFormat): PrintOptions {
 
 /**
  * A set's printing, for its chord charts and its lyrics alike: which to show and print, Print and
- * Download PDF, and one Layout menu for both. Lyrics print as a folded lyric book; charts on full
- * or half sheets, or as a folded booklet. The same on a set being edited and on a shared link.
+ * Download PDF, and one Layout menu for both. Lyrics print as a folded lyric book, on its half
+ * sheets, or like the charts with no chords on full sheets; charts on full or half sheets, or as a
+ * folded booklet. The same on a set being edited and on a shared link.
  */
 export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capoCharts, onCapoChartsChange, printOptions, onPrintOptionsChange, repeatsOnce, onEditSlides, shareUrl }: Props) {
   const [bookOptions, setBookOptions] = useBookOptions();
   const [lyricsOptions] = useLyricsOptions();
   const lyrics = view === 'lyrics';
   const format = formatOf(printOptions);
-  const booklet = lyrics || format === 'booklet';
+  const lyricsFormat = bookOptions.lyricsFormat;
+  // Lyrics on full sheets: the charts' layout with no chords, rather than a book.
+  const lyricSheets = lyrics && (lyricsFormat === 'letter' || lyricsFormat === 'letter-double');
+  const sheetOptions = { sectionNames: lyricsOptions.sectionNames, doubleSided: lyricsFormat === 'letter-double' };
+  const booklet = lyrics ? !lyricSheets : format === 'booklet';
   // The cover's QR code, when it has one.
   const coverQr = async (): Promise<string | undefined> => {
     if (!booklet || !bookOptions.qrCode || !shareUrl) return undefined;
@@ -80,6 +86,7 @@ export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capo
     return `${url}/${lyrics ? 'lyrics' : 'charts'}`;
   };
   const output = usePdfOutput(async () => {
+    if (lyricSheets) return makeSetLyricSheets(name, await loadSongs(), sheetOptions);
     const qrUrl = await coverQr();
     if (lyrics) {
       const { makeLyricBook } = await import('../lib/lyricBook');
@@ -89,6 +96,7 @@ export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capo
   });
   // The same as a Word document, to edit: the lyric book on half pages, or the charts on letter pages.
   const word = usePdfOutput(async () => {
+    if (lyricSheets) return makeSetLyricSheetsWordDoc(name, await loadSongs(), sheetOptions);
     if (lyrics) {
       const { makeLyricBookDocx } = await import('../lib/lyricBookDocx');
       return makeLyricBookDocx(name, await loadSongs(), { sectionNames: lyricsOptions.sectionNames }, bookOptions, await coverQr());
@@ -136,7 +144,13 @@ export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capo
           className="secondary"
           disabled={empty || word.busy !== null}
           onClick={word.download}
-          title={lyrics ? 'The lyric book as a Word document on half pages, to edit before printing' : 'The charts as a Word document on letter pages, to edit before printing'}
+          title={
+            lyricSheets
+              ? 'The lyrics as a Word document on letter pages, to edit before printing'
+              : lyrics
+                ? 'The lyric book as a Word document on half pages, to edit before printing'
+                : 'The charts as a Word document on letter pages, to edit before printing'
+          }
         >
           {word.busy === 'download' ? 'Making Word doc…' : 'Download Word'}
         </button>
@@ -145,12 +159,14 @@ export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capo
             <select
               className="chart-font-select"
               aria-label="Format"
-              title="Folded into a booklet, or one half page to each half sheet, in order"
-              value={bookOptions.lyricsHalfSheets ? 'half' : 'booklet'}
-              onChange={(e) => setBookOptions({ ...bookOptions, lyricsHalfSheets: e.target.value === 'half' })}
+              title="A song to each full sheet like the charts, one half page to each half sheet, or folded into a booklet"
+              value={lyricsFormat}
+              onChange={(e) => setBookOptions({ ...bookOptions, lyricsFormat: e.target.value as LyricsFormat })}
             >
-              <option value="booklet">Folded booklet</option>
+              <option value="letter">Full sheets</option>
+              <option value="letter-double">Full sheets, double-sided</option>
               <option value="half">Half sheets</option>
+              <option value="booklet">Folded booklet</option>
             </select>
           ) : (
             <select
@@ -184,10 +200,13 @@ export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capo
             check('Chords on first verse only', 'Later verses print just their lyrics, to save room', printOptions.collapseVerseChords, (on) =>
               onPrintOptionsChange({ ...printOptions, collapseVerseChords: on }),
             )}
-          {booklet && !(lyrics && bookOptions.lyricsHalfSheets) && (
+          {booklet && !(lyrics && lyricsFormat === 'half') && (
             <p className="hint set-print-format">Print double-sided, flipping on the short edge, then fold the stack in half and staple.</p>
           )}
-          {lyrics && bookOptions.lyricsHalfSheets && <p className="hint set-print-format">Print on half-letter paper (5.5 × 8.5 in), one page to each sheet.</p>}
+          {lyrics && lyricsFormat === 'half' && <p className="hint set-print-format">Print on half-letter paper (5.5 × 8.5 in), one page to each sheet.</p>}
+          {lyricsFormat === 'letter-double' && lyricSheets && (
+            <p className="hint set-print-format">Print double-sided, flipping on the long edge. A song longer than a page starts on a left-hand page, so it's all open at once.</p>
+          )}
         </MenuPanel>
       </div>
       {output.error && <p className="hint library-error">{output.error}</p>}

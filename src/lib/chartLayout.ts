@@ -1,4 +1,5 @@
 import type { DocSection } from './chordChart';
+import type { SectionType } from '../types';
 import { isChordOnly, layoutLine } from './chordChart';
 import type { TextMeasure } from './pageLayout';
 import {
@@ -31,7 +32,7 @@ export interface PrintedLine {
  * lines) of a section. */
 export type LayoutItem =
   | { kind: 'title'; height: number }
-  | { kind: 'row'; height: number; label: string | null; lines: PrintedLine[]; gapBefore: number };
+  | { kind: 'row'; height: number; label: string | null; lines: PrintedLine[]; gapBefore: number; type?: SectionType };
 
 /**
  * Lays out the chart as items with their heights in points, grouped by section so pagination
@@ -70,7 +71,7 @@ export function layoutChartItems(
         lines.reduce((sum, line) => sum + (line.chords.length > 0 && !isChordOnly(line) ? chordLine : 0) + lyricLine, 0) +
         (isLast ? sectionGap : 0);
       group.push(items.length);
-      items.push({ kind: 'row', height, label: i === 0 ? section.label : null, lines, gapBefore });
+      items.push({ kind: 'row', height, label: i === 0 ? section.label : null, lines, gapBefore, type: section.type });
     });
     groups.push(group);
   });

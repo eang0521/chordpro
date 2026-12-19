@@ -2,7 +2,7 @@ import type { IRunOptions, ISectionOptions, Paragraph } from 'docx';
 import type { ArrangementEntry, KeyName, SongCredits } from '../types';
 import type { BlockMap } from './arrangement';
 import { PAGE_FIT_SLACK_PT, TITLE_LINE_PT, fitChartSpacing, layoutChartItems } from './chartLayout';
-import { capoShapeKey, chartSections, continuedTitle, isChordOnly, keyHeaderText, layoutLine } from './chordChart';
+import { capoShapeKey, chartSections, continuedTitle, isChordOnly, keyHeaderText, layoutLine, lyricsOnlySections } from './chordChart';
 import { fetchFontFile, getChordFontOption, loadChordFont } from './chordFonts';
 import { embedFontStyles } from './docxFonts';
 import { creditLines } from './credits';
@@ -64,6 +64,8 @@ export interface WordSong {
   credits?: SongCredits;
   capo?: number;
   fitToPage?: boolean;
+  /** A lyric sheet: no chords and no key (see PdfSong.lyricsOnly). */
+  lyricsOnly?: { sectionNames: boolean };
 }
 
 /** Several songs' charts in one .docx, as generateWordDoc lays each out: each starts a page of
@@ -99,9 +101,11 @@ async function chartSection(docx: typeof import('docx'), song: WordSong) {
   await loadChordFont(font); // measuring chord positions needs the real font loaded
   // With a capo, the chords are spelled as the shapes the guitarist plays.
   const shapeKey = capoShapeKey(key, capo);
-  const { sections } = chartSections(blocks, arrangement, shapeKey);
+  const lyricsOnly = song.lyricsOnly;
+  const charted = chartSections(blocks, arrangement, shapeKey).sections;
+  const sections = lyricsOnly ? lyricsOnlySections(charted, lyricsOnly.sectionNames) : charted;
   const measure = measureInFont(font.wordFont);
-  const labelCol = labelColumnTwips(sections.map((s) => s.label), measure);
+  const labelCol = lyricsOnly && !lyricsOnly.sectionNames ? 0 : labelColumnTwips(sections.map((s) => s.label), measure);
   const lyricWidthPt = (CONTENT_WIDTH_TWIPS - labelCol) / 20;
   const footer = creditFooter(creditLines(credits), measure);
   // Word paginates the doc itself, but it breaks where the preview does (sections are kept
@@ -120,8 +124,12 @@ async function chartSection(docx: typeof import('docx'), song: WordSong) {
   });
   const labelRun = (label: string) =>
     new TextRun({ text: label, bold: true, size: halfPt(LABEL_SIZE_PT), font: font.wordFont });
-  const lyricRun = (text: string) =>
-    new TextRun({ text: text || ' ', bold: true, size: halfPt(LYRIC_SIZE_PT), font: font.wordFont });
+  // Without section names, a lyric sheet tells a chorus by its italics (as the PDF does).
+  const lyricRun = (text: string, chorus = false) =>
+    chorus
+      ? new TextRun({ text: text || ' ', italics: true, size: halfPt(LYRIC_SIZE_PT), font: font.wordFont })
+      : new TextRun({ text: text || ' ', bold: true, size: halfPt(LYRIC_SIZE_PT), font: font.wordFont });
+  const italicChorus = !!lyricsOnly && !lyricsOnly.sectionNames;
 
   const body: Paragraph[] = [
     new Paragraph({
@@ -204,7 +212,7 @@ async function chartSection(docx: typeof import('docx'), song: WordSong) {
           children: [
             ...(withLabel ? [labelRun(section.label), new TextRun({ children: [new Tab()] })] : []),
             ...(indentPt ? [new TextRun({ children: [new Tab()] })] : []),
-            lyricRun(lyricLine),
+            lyricRun(lyricLine, italicChorus && section.type === 'chorus'),
           ],
         }),
       );
@@ -260,7 +268,7 @@ async function chartSection(docx: typeof import('docx'), song: WordSong) {
             children: [
               new Paragraph({
                 tabStops: pageLabelTab,
-                children: [headerRun([keyHeaderText(sections, shapeKey, capo)]), ...(multiPage ? [headerRun([new Tab(), ...pageNumber])] : [])],
+                children: [...(lyricsOnly ? [] : [headerRun([keyHeaderText(sections, shapeKey, capo)])]), ...(multiPage ? [headerRun([new Tab(), ...pageNumber])] : [])],
               }),
             ],
           }),

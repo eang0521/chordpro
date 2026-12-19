@@ -543,7 +543,7 @@ export async function bookletPdf(
 /**
  * A set's lyrics as a booklet to print: half-letter pages, two to each side of a letter sheet in
  * booklet order (see bookletSides), to print double-sided (flipping on the short edge), fold and
- * staple, or on half sheets one page each (BookOptions.lyricsHalfSheets). The cover and contents come first (see bookFront); then the songs, numbered in the
+ * staple, or on half sheets one page each (BookOptions.lyricsFormat 'half'). The cover and contents come first (see bookFront); then the songs, numbered in the
  * book's order (see BookOptions). The pages themselves aren't numbered. Choruses and turns are
  * written once unless the set's charts write them out every time.
  */
@@ -591,7 +591,7 @@ export async function makeLyricBook(
   });
 
   const contents = bookContents(songs.map((song) => song.title), book);
-  const blob = await bookletPdf(pdfLib, title, `${title}: lyrics`, contents, pagesDoc, slots, qrUrl, book.contentsOnBack, book.lyricsHalfSheets);
+  const blob = await bookletPdf(pdfLib, title, `${title}: lyrics`, contents, pagesDoc, slots, qrUrl, book.contentsOnBack, book.lyricsFormat === 'half');
   const safe = title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim() || 'Untitled set';
-  return { blob, filename: `${safe} - ${book.lyricsHalfSheets ? 'lyric sheets' : 'lyric book'}.pdf` };
+  return { blob, filename: `${safe} - ${book.lyricsFormat === 'half' ? 'lyric sheets' : 'lyric book'}.pdf` };
 }

@@ -2,7 +2,7 @@ import type { PDFFont } from 'pdf-lib';
 import type { ArrangementEntry, KeyName, SongCredits } from '../types';
 import type { BlockMap } from './arrangement';
 import { PAGE_FIT_SLACK_PT, fitChartSpacing, layoutChartItems } from './chartLayout';
-import { capoShapeKey, chartSections, isChordOnly, keyHeaderText, pageLabelText, withShortLabels } from './chordChart';
+import { capoShapeKey, chartSections, isChordOnly, keyHeaderText, lyricsOnlySections, pageLabelText, withShortLabels } from './chordChart';
 import { fetchFontFile, getChordFontOption, loadChordFont } from './chordFonts';
 import { creditLines } from './credits';
 import type { PrintOptions, TextMeasure } from './pageLayout';
@@ -56,6 +56,9 @@ export interface PdfSong {
    * verse chords, fitting to the page, and two half sheets per landscape page. A full sheet at
    * the song's own spacing when unset. */
   printOptions?: PrintOptions;
+  /** A lyric sheet: the chart with no chords and no key, each section named only with
+   * `sectionNames` (choruses are set in italics without them). */
+  lyricsOnly?: { sectionNames: boolean };
 }
 
 export type PdfStyle = '' | 'bold' | 'italic';
@@ -198,7 +201,7 @@ async function addSongPages(
   doc: PdfDocument,
   { rgb }: PdfLib,
   fonts: Record<PdfStyle, PDFFont>,
-  { title, key: playedKey, blocks, arrangement, fontId, lineSpacing: ownSpacing, credits, capo = 0, printOptions }: PdfSong,
+  { title, key: playedKey, blocks, arrangement, fontId, lineSpacing: ownSpacing, credits, capo = 0, printOptions, lyricsOnly }: PdfSong,
 ): Promise<number> {
   const option = getChordFontOption(fontId);
 
@@ -215,7 +218,8 @@ async function addSongPages(
   const key = capoShapeKey(playedKey, capo);
   const paper = printOptions?.paper ?? 'letter';
   const geometry = pageGeometry(paper);
-  const collapsed = chartSections(blocks, arrangement, key, !!printOptions && collapsesVerseChords(printOptions)).sections;
+  const charted = chartSections(blocks, arrangement, key, !lyricsOnly && !!printOptions && collapsesVerseChords(printOptions)).sections;
+  const collapsed = lyricsOnly ? lyricsOnlySections(charted, lyricsOnly.sectionNames) : charted;
   const sections = geometry.shortLabels ? withShortLabels(collapsed) : collapsed;
   const MARGIN_TOP = pt(geometry.marginTopTwips);
   const creditSize = geometry.creditSizePt;
@@ -231,12 +235,14 @@ async function addSongPages(
   // chords and centre the text, so everything lines up with what's drawn.
   await loadChordFont(option);
   const pageMeasure = measureInFont(option.wordFont);
-  const labelCol = pt(labelColumnTwips(sections.map((s) => s.label), pageMeasure, geometry.minLabelColumnTwips));
+  // A lyric sheet without section names has no label column: the lyrics start at the margin.
+  const labelCol = lyricsOnly && !lyricsOnly.sectionNames ? 0 : pt(labelColumnTwips(sections.map((s) => s.label), pageMeasure, geometry.minLabelColumnTwips));
   const lyricWidth = pt(geometry.contentWidthTwips) - labelCol;
   const footer = creditFooter(creditLines(credits), pageMeasure, geometry);
-  const keyText = keyHeaderText(sections, key, capo);
+  // A lyric sheet has no key: it's for singing, not playing.
+  const keyText = lyricsOnly ? '' : keyHeaderText(sections, key, capo);
   // On a half sheet the key ends the title line, so the title leaves room for it.
-  const titleKey = geometry.keyOnTitleLine ? keyText : null;
+  const titleKey = geometry.keyOnTitleLine && keyText ? keyText : null;
   const titleSize = titleSizePt(title, pageMeasure, geometry, titleKey ? TITLE_KEY_GAP_PT + pageMeasure(titleKey, geometry.keySizePt, 'italic') : 0);
   const contentHeight = PAGE_HEIGHT - MARGIN_TOP - pt(footer.marginBottomTwips);
   const footerTop = PAGE_HEIGHT - pt(CREDIT_BOTTOM_TWIPS) - footer.lines.length * creditLine;
@@ -269,7 +275,7 @@ async function addSongPages(
       draw(page, line, x, baselineIn(footerTop + i * creditLine, creditLine, creditSize), creditSize, '');
     });
     // The key header goes on the first page only (unless it's on the title line).
-    if (pageIndex === 0 && !titleKey) {
+    if (pageIndex === 0 && !titleKey && keyText) {
       draw(page, keyText, MARGIN_SIDE, headerBaseline, keySize, 'italic');
     }
     const pageLabel = pageLabelText(title, pageIndex, pages.length);
@@ -312,7 +318,9 @@ async function addSongPages(
           if (li === 0 && item.label) {
             draw(page, item.label, MARGIN_SIDE, baselineIn(lineTop, lyricLine, labelSize), labelSize, 'bold');
           }
-          draw(page, line.lyricLine, MARGIN_SIDE + labelCol + (line.indentPt ?? 0), baselineIn(lineTop, lyricLine, LYRIC_SIZE_PT), LYRIC_SIZE_PT, 'bold');
+          // Without section names, a lyric sheet tells a chorus by its italics.
+          const style: PdfStyle = lyricsOnly && !lyricsOnly.sectionNames && item.type === 'chorus' ? 'italic' : 'bold';
+          draw(page, line.lyricLine, MARGIN_SIDE + labelCol + (line.indentPt ?? 0), baselineIn(lineTop, lyricLine, LYRIC_SIZE_PT), LYRIC_SIZE_PT, style);
           lineTop += lyricLine;
         });
       }
