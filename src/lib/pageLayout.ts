@@ -173,8 +173,27 @@ const HALF_GEOMETRY: PageGeometry = {
   creditLinePt: halfSheetPt(7.5),
 };
 
-export function pageGeometry(paper: PaperSize): PageGeometry {
-  return paper === 'half' ? HALF_GEOMETRY : LETTER_GEOMETRY;
+// A lyric sheet's half page, laid out at its printed size so its lyrics print at the full
+// sheet's 14pt: with no chords to fit, it has room for them. Its other sizes print as a chart's.
+const LYRIC_HALF_GEOMETRY: PageGeometry = {
+  ...HALF_GEOMETRY,
+  widthTwips: 5.5 * 1440,
+  heightTwips: 8.5 * 1440,
+  contentWidthTwips: 5.5 * 1440 - 2 * MARGIN_SIDE_TWIPS,
+  scale: 1,
+  titleSizePt: 15,
+  titleLinePt: 15 * 1.15,
+  chordSizePt: 9,
+  labelSizePt: 10,
+  keySizePt: 10,
+  creditSizePt: 6,
+  creditLinePt: 7.5,
+};
+
+/** The page a song is laid out on: a lyric sheet's half page sets its lyrics larger. */
+export function pageGeometry(paper: PaperSize, lyricsOnly = false): PageGeometry {
+  if (paper !== 'half') return LETTER_GEOMETRY;
+  return lyricsOnly ? LYRIC_HALF_GEOMETRY : HALF_GEOMETRY;
 }
 
 

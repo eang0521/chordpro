@@ -217,7 +217,7 @@ async function addSongPages(
   // With a capo, the chords are spelled as the shapes the guitarist plays.
   const key = capoShapeKey(playedKey, capo);
   const paper = printOptions?.paper ?? 'letter';
-  const geometry = pageGeometry(paper);
+  const geometry = pageGeometry(paper, !!lyricsOnly);
   const charted = chartSections(blocks, arrangement, key, !lyricsOnly && !!printOptions && collapsesVerseChords(printOptions)).sections;
   const collapsed = lyricsOnly ? lyricsOnlySections(charted, lyricsOnly.sectionNames) : charted;
   const sections = geometry.shortLabels ? withShortLabels(collapsed) : collapsed;
