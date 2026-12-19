@@ -15,9 +15,15 @@ export function isMinorKey(key: KeyName): key is MinorKeyName {
   return key.endsWith('m');
 }
 
-/** The keys of the same kind (major or minor) as this one, around the circle of fifths. */
+// The keys as a key picker lists them: in pitch order from Ab (Ab, A, Bb, B, C, ...), which is
+// easier to find a key in than the circle of fifths.
+const fromAb = <K extends KeyName>(keys: K[]) => [...keys.slice(8), ...keys.slice(0, 8)];
+export const MAJOR_KEY_CHOICES: MajorKeyName[] = fromAb(CHROMATIC_MAJOR);
+export const MINOR_KEY_CHOICES: MinorKeyName[] = fromAb(CHROMATIC_MINOR);
+
+/** The keys of the same kind (major or minor) as this one, in a key picker's order (from Ab). */
 export function keysLike(key: KeyName): KeyName[] {
-  return isMinorKey(key) ? MINOR_KEYS : MAJOR_KEYS;
+  return isMinorKey(key) ? MINOR_KEY_CHOICES : MAJOR_KEY_CHOICES;
 }
 
 /** "G Major", "E Minor". */

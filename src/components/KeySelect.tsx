@@ -1,5 +1,5 @@
 import type { KeyName } from '../types';
-import { MAJOR_KEYS, MINOR_KEYS, keyLabel, keysLike } from '../lib/musicTheory';
+import { MAJOR_KEY_CHOICES, MINOR_KEY_CHOICES, keyLabel, keysLike } from '../lib/musicTheory';
 
 interface Props {
   value: KeyName;
@@ -22,8 +22,8 @@ export function KeySelect({ value, onChange, both, short, 'aria-label': ariaLabe
     <select value={value} onChange={(e) => onChange(e.target.value as KeyName)} aria-label={ariaLabel}>
       {both ? (
         <>
-          <optgroup label="Major">{MAJOR_KEYS.map(option)}</optgroup>
-          <optgroup label="Minor">{MINOR_KEYS.map(option)}</optgroup>
+          <optgroup label="Major">{MAJOR_KEY_CHOICES.map(option)}</optgroup>
+          <optgroup label="Minor">{MINOR_KEY_CHOICES.map(option)}</optgroup>
         </>
       ) : (
         keysLike(value).map(option)
