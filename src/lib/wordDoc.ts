@@ -124,11 +124,9 @@ async function chartSection(docx: typeof import('docx'), song: WordSong) {
   });
   const labelRun = (label: string) =>
     new TextRun({ text: label, bold: true, size: halfPt(LABEL_SIZE_PT), font: font.wordFont });
-  // Without section names, a lyric sheet tells a chorus by its italics (as the PDF does).
+  // A lyric sheet's lyrics are plain, and without section names a chorus is in italics (as the PDF).
   const lyricRun = (text: string, chorus = false) =>
-    chorus
-      ? new TextRun({ text: text || ' ', italics: true, size: halfPt(LYRIC_SIZE_PT), font: font.wordFont })
-      : new TextRun({ text: text || ' ', bold: true, size: halfPt(LYRIC_SIZE_PT), font: font.wordFont });
+    new TextRun({ text: text || ' ', bold: !lyricsOnly, italics: chorus, size: halfPt(LYRIC_SIZE_PT), font: font.wordFont });
   const italicChorus = !!lyricsOnly && !lyricsOnly.sectionNames;
 
   const body: Paragraph[] = [

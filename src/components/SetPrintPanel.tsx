@@ -73,9 +73,13 @@ export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capo
   const lyrics = view === 'lyrics';
   const format = formatOf(printOptions);
   const lyricsFormat = bookOptions.lyricsFormat;
-  // Lyrics on full sheets: the charts' layout with no chords, rather than a book.
-  const lyricSheets = lyrics && (lyricsFormat === 'letter' || lyricsFormat === 'letter-double');
-  const sheetOptions = { sectionNames: lyricsOptions.sectionNames, doubleSided: lyricsFormat === 'letter-double' };
+  // Lyric sheets: the charts' layout with no chords, rather than a book.
+  const lyricSheets = lyrics && (lyricsFormat === 'letter' || lyricsFormat === 'letter-double' || lyricsFormat === 'half-two-up');
+  const sheetOptions = {
+    sectionNames: lyricsOptions.sectionNames,
+    doubleSided: lyricsFormat === 'letter-double',
+    twoUp: lyricsFormat === 'half-two-up',
+  };
   const booklet = lyrics ? !lyricSheets : format === 'booklet';
   // The cover's QR code, when it has one.
   const coverQr = async (): Promise<string | undefined> => {
@@ -159,13 +163,14 @@ export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capo
             <select
               className="chart-font-select"
               aria-label="Format"
-              title="A song to each full sheet like the charts, one half page to each half sheet, or folded into a booklet"
+              title="A song to each full sheet like the charts, two half pages side by side on each sheet, one half page to each half sheet, or folded into a booklet"
               value={lyricsFormat}
               onChange={(e) => setBookOptions({ ...bookOptions, lyricsFormat: e.target.value as LyricsFormat })}
             >
               <option value="letter">Full sheets</option>
               <option value="letter-double">Full sheets, double-sided</option>
               <option value="half">Half sheets</option>
+              <option value="half-two-up">Half sheets, 2 per page</option>
               <option value="booklet">Folded booklet</option>
             </select>
           ) : (
@@ -204,6 +209,9 @@ export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capo
             <p className="hint set-print-format">Print double-sided, flipping on the short edge, then fold the stack in half and staple.</p>
           )}
           {lyrics && lyricsFormat === 'half' && <p className="hint set-print-format">Print on half-letter paper (5.5 × 8.5 in), one page to each sheet.</p>}
+          {lyricsFormat === 'half-two-up' && lyricSheets && (
+            <p className="hint set-print-format">Two half pages side by side on each letter sheet, to cut in half.</p>
+          )}
           {lyricsFormat === 'letter-double' && lyricSheets && (
             <p className="hint set-print-format">Print double-sided, flipping on the long edge. A song longer than a page starts on a left-hand page, so it's all open at once.</p>
           )}

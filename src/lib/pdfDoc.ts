@@ -318,8 +318,9 @@ async function addSongPages(
           if (li === 0 && item.label) {
             draw(page, item.label, MARGIN_SIDE, baselineIn(lineTop, lyricLine, labelSize), labelSize, 'bold');
           }
-          // Without section names, a lyric sheet tells a chorus by its italics.
-          const style: PdfStyle = lyricsOnly && !lyricsOnly.sectionNames && item.type === 'chorus' ? 'italic' : 'bold';
+          // A lyric sheet's lyrics are plain (a chart's are bold, to stand apart from its chords);
+          // without section names, it tells a chorus by its italics.
+          const style: PdfStyle = !lyricsOnly ? 'bold' : !lyricsOnly.sectionNames && item.type === 'chorus' ? 'italic' : '';
           draw(page, line.lyricLine, MARGIN_SIDE + labelCol + (line.indentPt ?? 0), baselineIn(lineTop, lyricLine, LYRIC_SIZE_PT), LYRIC_SIZE_PT, style);
           lineTop += lyricLine;
         });

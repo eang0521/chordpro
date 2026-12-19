@@ -48,12 +48,14 @@ export async function makeSetPdf(
   return { blob, filename: `${safe}.pdf` };
 }
 
-/** How a set's lyrics print on full letter sheets: the chord charts' layout with no chords. */
+/** How a set's lyric sheets print: the chord charts' layout with no chords. */
 export interface LyricSheetOptions {
   /** Each section's name beside it; without, choruses are set in italics. */
   sectionNames: boolean;
   /** Printed on both sides: a blank where it takes for a song longer than a page to be open at once. */
   doubleSided: boolean;
+  /** Half pages, two side by side on each letter sheet, to cut in half. */
+  twoUp?: boolean;
 }
 
 const lyricSheetSongs = (songs: SetSongDocument[], options: LyricSheetOptions): PdfSong[] =>
@@ -67,11 +69,13 @@ const lyricSheetSongs = (songs: SetSongDocument[], options: LyricSheetOptions): 
     credits: doc.credits,
     // As roomy as fits, up to the most a chart spaces its lines: the chart's own spacing was set
     // with chords in it.
-    printOptions: { ...DEFAULT_PRINT_OPTIONS, paper: 'letter', twoUp: false, fitToPage: true, doubleSided: options.doubleSided },
+    printOptions: options.twoUp
+      ? { ...DEFAULT_PRINT_OPTIONS, paper: 'half', twoUp: true, booklet: false, fitToPage: true, doubleSided: false }
+      : { ...DEFAULT_PRINT_OPTIONS, paper: 'letter', twoUp: false, fitToPage: true, doubleSided: options.doubleSided },
     lyricsOnly: { sectionNames: options.sectionNames },
   }));
 
-/** A set's lyrics on full letter sheets, a song to a page (or more), laid out like its chord
+/** A set's lyrics on full letter sheets (or half pages two to a sheet), a song to a page (or more), laid out like its chord
  * charts but with no chords and no key: to sing from, or hand out. Named after the set. */
 export async function makeSetLyricSheets(name: string, songs: SetSongDocument[], options: LyricSheetOptions): Promise<MadePdf> {
   const title = name.trim() || 'Untitled set';
@@ -86,7 +90,7 @@ export async function makeSetLyricSheetsWordDoc(name: string, songs: SetSongDocu
   const safe = safeName(title);
   const { generateSongsWordDoc } = await import('./wordDoc');
   const blob = await generateSongsWordDoc(
-    lyricSheetSongs(songs, options).map((song) => ({ ...song, fitToPage: true })),
+    lyricSheetSongs(songs, { ...options, twoUp: false }).map((song) => ({ ...song, fitToPage: true })),
   );
   return { blob, filename: `${safe} - lyrics.docx` };
 }

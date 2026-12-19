@@ -1,9 +1,9 @@
 /** How a set's lyrics print: a folded lyric book; its half pages one to each half sheet; or, not
  * as a book, the chord charts' layout with no chords on full letter sheets, single- or
  * double-sided. */
-export type LyricsFormat = 'booklet' | 'half' | 'letter' | 'letter-double';
+export type LyricsFormat = 'booklet' | 'half' | 'letter' | 'letter-double' | 'half-two-up';
 
-const LYRICS_FORMATS: LyricsFormat[] = ['booklet', 'half', 'letter', 'letter-double'];
+const LYRICS_FORMATS: LyricsFormat[] = ['booklet', 'half', 'letter', 'letter-double', 'half-two-up'];
 
 /** How a set's booklets (the lyric book and the chart booklet) are put together, and the paper
  * its lyrics print on. */
