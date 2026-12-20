@@ -58,6 +58,9 @@ import { useAuth, signOut, usePasswordRecovery } from './hooks/useAuth';
 import { useAutosave } from './hooks/useAutosave';
 import { useEscapeKey } from './hooks/useEscapeKey';
 import { usePageTitle } from './hooks/usePageTitle';
+import { StatsPage } from './components/StatsPage';
+import { isStatsViewer } from './lib/siteStats';
+import { trackPageView } from './lib/analytics';
 import './App.css';
 
 const songStore = supabase ? createSupabaseSongStore(supabase) : null;
@@ -112,6 +115,7 @@ removeOldDrafts();
  *   #/set/<share token>                        a set shared by link
  *   #/set/<share token>/lyrics (or /charts)    the same, opening on its lyrics (or charts): a booklet's QR code
  *   #/write                                    the signed-out editor (the song kept in this browser)
+ *   #/stats                                    the site's traffic, for the people allowed to see it
  * Anything else (no address, or a sign-in link's token) is the start: the introduction to the
  * site when signed out, My Songs when signed in. The user's own screens need them signed in.
  */
@@ -123,7 +127,8 @@ type Route =
   | { kind: 'sets' }
   | { kind: 'set'; id: string }
   | { kind: 'public'; songId: string | null }
-  | { kind: 'sharedSet'; token: string; view?: 'lyrics' | 'charts' };
+  | { kind: 'sharedSet'; token: string; view?: 'lyrics' | 'charts' }
+  | { kind: 'stats' };
 
 const ID = '([0-9a-z-]{8,})';
 const UUID = '([0-9a-f-]{36})';
@@ -136,6 +141,7 @@ function parseRoute(hash: string): Route {
   if (match('songs')) return { kind: 'library' };
   if ((m = match(`songs/${ID}(/edit)?`))) return { kind: 'song', id: m[1], edit: !!m[2] };
   if (match('sets')) return { kind: 'sets' };
+  if (match('stats')) return { kind: 'stats' };
   if ((m = match(`sets/${ID}`))) return { kind: 'set', id: m[1] };
   if ((m = match(`public(?:/${UUID})?`))) return { kind: 'public', songId: m[1] ?? null };
   if ((m = match(`set/${UUID}(?:/(lyrics|charts))?`))) return { kind: 'sharedSet', token: m[1], ...(m[2] ? { view: m[2].toLowerCase() as 'lyrics' | 'charts' } : {}) };
@@ -160,11 +166,33 @@ function routeHash(route: Route): string {
       return route.songId ? `#/public/${route.songId}` : '#/public';
     case 'sharedSet':
       return `#/set/${route.token}${route.view ? `/${route.view}` : ''}`;
+    case 'stats':
+      return '#/stats';
+  }
+}
+
+/** The screen as the site's stats record it: its address with the ids taken out, so a shared
+ * set's secret link is never stored. A public song's id goes separately (it's public anyway). */
+function analyticsPath(route: Route): { path: string; publicSongId: string | null } {
+  switch (route.kind) {
+    case 'home':
+      return { path: '/', publicSongId: null };
+    case 'song':
+      return { path: `/songs/:id${route.edit ? '/edit' : ''}`, publicSongId: null };
+    case 'set':
+      return { path: '/sets/:id', publicSongId: null };
+    case 'public':
+      return route.songId ? { path: '/public/:id', publicSongId: route.songId } : { path: '/public', publicSongId: null };
+    case 'sharedSet':
+      return { path: `/set/:token${route.view ? `/${route.view}` : ''}`, publicSongId: null };
+    default:
+      return { path: routeHash(route).slice(1), publicSongId: null };
   }
 }
 
 /** The screens only a signed-in user has. */
-const isOwnScreen = (route: Route) => route.kind === 'library' || route.kind === 'song' || route.kind === 'sets' || route.kind === 'set';
+const isOwnScreen = (route: Route) =>
+  route.kind === 'library' || route.kind === 'song' || route.kind === 'sets' || route.kind === 'set' || route.kind === 'stats';
 
 function App() {
   const auth = useAuth();
@@ -180,6 +208,7 @@ function App() {
   const [draftToUpload, setDraftToUpload] = useState<SongDocument | null>(null);
   const [uploadFailed, setUploadFailed] = useState(false);
   const [isPublisher, setIsPublisher] = useState(false);
+  const [canSeeStats, setCanSeeStats] = useState(false);
   // The open library song's public copy: null when it isn't published (or the user can't
   // publish), undefined while that's being looked up.
   const [publicCopy, setPublicCopy] = useState<PublishedCopy | null | undefined>(null);
@@ -520,6 +549,35 @@ function App() {
     };
   }, [userId]);
 
+  // Only the people on the stats viewers list see Stats; the database refuses anyone else.
+  useEffect(() => {
+    if (!userId || !supabase) {
+      // Follows the signed-in user, which is what an effect is for.
+      // oxlint-disable-next-line react/set-state-in-effect
+      setCanSeeStats(false);
+      return;
+    }
+    let cancelled = false;
+    void isStatsViewer(supabase).then((allowed) => !cancelled && setCanSeeStats(allowed));
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  // Counts each screen shown, once it's settled: a redirect (the start to My Songs, say) counts
+  // only where it lands. Waits for the sign-in to be known, so it's counted as signed in or not.
+  const tracked = analyticsPath(route);
+  const signedInRef = useRef(false);
+  useEffect(() => {
+    signedInRef.current = !!userId;
+  }, [userId]);
+  const authKnown = auth.status !== 'loading';
+  useEffect(() => {
+    if (!authKnown) return;
+    const timer = window.setTimeout(() => trackPageView(tracked.path, { signedIn: signedInRef.current, publicSongId: tracked.publicSongId }), 500);
+    return () => window.clearTimeout(timer);
+  }, [authKnown, tracked.path, tracked.publicSongId]);
+
   /** A private, editable copy of a public song, as a new draft version of the same song, opened
    * in My Songs. */
   async function copyPublicSong(publicDoc: SongDocument) {
@@ -588,6 +646,8 @@ function App() {
           ? 'Your songs'
           : route.kind === 'sets'
             ? 'Sets'
+            : route.kind === 'stats'
+              ? 'Stats'
             : route.kind === 'public'
               ? 'Public songs'
               : route.kind === 'song' && libraryOpen
@@ -618,6 +678,7 @@ function App() {
           ...(publicStore
             ? [{ label: 'Public songs', active: route.kind === 'public', onSelect: () => void go({ kind: 'public', songId: null }) }]
             : []),
+          ...(canSeeStats && userId ? [{ label: 'Stats', active: route.kind === 'stats', onSelect: () => void go({ kind: 'stats' }) }] : []),
         ]}
       />
       <div className="app">
@@ -730,6 +791,8 @@ function App() {
           />
         )}
         {route.kind === 'public' && publicStore && !route.songId && <PublicSongList store={publicStore} />}
+
+        {supabase && userId && route.kind === 'stats' && <StatsPage client={supabase} />}
 
         {songStore && userId && route.kind === 'library' && (
           <SongLibrary

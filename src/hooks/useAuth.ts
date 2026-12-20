@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { authRedirectUrl, openedFromPasswordReset, supabase } from '../lib/supabaseClient';
+import { trackAction } from '../lib/analytics';
 
 export type AuthState =
   /** No Supabase project configured: the app runs signed-out only. */
@@ -76,6 +77,7 @@ export async function signUp(email: string, password: string): Promise<void> {
     options: { emailRedirectTo: authRedirectUrl() },
   });
   if (error) throw error;
+  trackAction('sign_up');
 }
 
 /** Emails a link that signs the person in and asks for a new password (usePasswordRecovery). */

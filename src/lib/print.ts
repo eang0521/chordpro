@@ -9,6 +9,8 @@
  * beginPrint, before the PDF is made, and finishes with the job's print once it is.
  */
 
+import { trackAction } from './analytics';
+
 export interface PrintJob {
   /** Prints the finished PDF (or, on an iPhone or iPad, shows it in the tab opened for it). */
   print(pdf: Blob): void;
@@ -55,6 +57,7 @@ function printInFrame(pdf: Blob) {
 
 /** Starts printing a PDF that's still being made. Call it straight from the click. */
 export function beginPrint(): PrintJob {
+  trackAction('print');
   if (!isIOS()) return { print: printInFrame, cancel: () => {} };
 
   const tab = window.open('', '_blank');

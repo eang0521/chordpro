@@ -1,4 +1,8 @@
+import { trackAction } from './analytics';
+
 export function downloadBlob(blob: Blob, filename: string) {
+  // Counted by file type for the site's stats.
+  trackAction('download', /\.([a-z0-9]+)$/i.exec(filename)?.[1] ?? '');
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

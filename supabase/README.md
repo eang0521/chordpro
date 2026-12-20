@@ -131,6 +131,25 @@ lets a shared set's link show them too. Until then, a shared set shows every son
 and **Run**. Slides edited for a set's songs work in the set itself without it; this lets a shared
 set's link present them too. Until then, a shared set shows the slides made from each song's words.
 
+## 11. Site stats
+
+1. **SQL Editor → New query**: paste all of
+   [`migrations/0008_site_stats.sql`](migrations/0008_site_stats.sql) and **Run**, before the
+   app version that records visits is deployed (until then its recording just fails quietly).
+2. **Table Editor → stats_viewers → Insert row**: add your own sign-in email, **in lowercase**.
+   Anyone on this list sees **Stats** in the menu once signed in; nobody else can read the numbers.
+
+From then on the site records each screen shown and a few actions (downloads, printing,
+presenting slides, creating an account) in `site_events`. It stores no cookies, IP addresses or
+account ids: a browser is known by a random id it keeps itself, so "visitors" are browsers.
+Nothing is recorded on the dev server, from browsers that ask not to be tracked, or from a
+browser where **Count my own visits** is off on the Stats page (it starts off in the browser you
+first open Stats in). Counting starts the day it goes live; there's no history before that.
+
+Every visit counts as activity, so a site with visitors also keeps the project from pausing.
+The table grows by a row per page view; if it ever gets large, clear out old rows with
+`delete from public.site_events where created_at < now() - interval '13 months';`.
+
 ## Checking row-level security
 
 With two accounts (two email addresses, each signed in in its own browser), each sees only

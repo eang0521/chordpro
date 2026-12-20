@@ -22,6 +22,7 @@ import { SLIDE_BACKGROUNDS, UPLOADED_IMAGE, backdropOf, builtInImage, shrinkPict
 import { MenuPanel } from './RowMenu';
 import { shownSectionName } from '../lib/sectionNames';
 import type { Block, SectionSlideEdit } from '../types';
+import { trackAction } from '../lib/analytics';
 
 /** Whether a color is light, to tell which way to shade a picture behind it. */
 function isLight(hex: string): boolean {
@@ -141,6 +142,8 @@ export function SlidePresenter({ title, songs, onEditSong, onEditSection, onClos
     }
   }
   const [index, setIndex] = useState(0);
+  // Counted once each time the presenter opens, for the site's stats.
+  useEffect(() => trackAction('present_slides'), []);
   const [black, setBlack] = useState(false);
   // Presenting in this tab (full screen where the browser allows it).
   const [inTab, setInTab] = useState(false);
