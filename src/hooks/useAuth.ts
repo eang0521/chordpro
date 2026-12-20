@@ -97,6 +97,17 @@ export async function setNewPassword(password: string): Promise<void> {
   await auth.signOut({ scope: 'others' });
 }
 
+/**
+ * Deletes the signed-in account for good, with its songs and sets (supabase/migrations/
+ * 0009_delete_account.sql), then signs this browser out; its token no longer names anyone.
+ */
+export async function deleteMyAccount(): Promise<void> {
+  const client = requireSupabase();
+  const { error } = await client.rpc('delete_my_account');
+  if (error) throw error;
+  await client.auth.signOut({ scope: 'local' });
+}
+
 export async function signOut(): Promise<void> {
   // 'local' signs out only this browser; the default would also sign out every other device.
   await supabase?.auth.signOut({ scope: 'local' });

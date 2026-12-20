@@ -249,7 +249,7 @@ export function Landing({ draftTitle, onStart, onBrowse, onSignIn }: Props) {
       </section>
 
       <footer className="landing-footer hint">
-        R4E Worship &middot; Rehearsing for Eternity
+        R4E Worship &middot; Rehearsing for Eternity &middot; <a href="#/privacy">Privacy</a>
       </footer>
     </main>
   );

@@ -558,7 +558,8 @@ export function StatsPage({ client }: Props) {
 
           <p className="hint stats-footnote">
             Days are counted in {stats.timeZone.replace(/_/g, ' ')}. Visitors are browsers: someone on a phone and a laptop counts twice, and
-            clearing site data makes a returning visitor new. Browsers that ask not to be tracked aren&rsquo;t counted.
+            clearing site data makes a returning visitor new. Browsers that ask not to be tracked aren&rsquo;t counted. What visitors are
+            told: <a href="#/privacy">Privacy</a>.
           </p>
         </>
       )}

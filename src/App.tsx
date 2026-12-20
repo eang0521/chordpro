@@ -59,6 +59,7 @@ import { useAutosave } from './hooks/useAutosave';
 import { useEscapeKey } from './hooks/useEscapeKey';
 import { usePageTitle } from './hooks/usePageTitle';
 import { StatsPage } from './components/StatsPage';
+import { PrivacyPage } from './components/PrivacyPage';
 import { isStatsViewer } from './lib/siteStats';
 import { trackPageView } from './lib/analytics';
 import './App.css';
@@ -116,6 +117,7 @@ removeOldDrafts();
  *   #/set/<share token>/lyrics (or /charts)    the same, opening on its lyrics (or charts): a booklet's QR code
  *   #/write                                    the signed-out editor (the song kept in this browser)
  *   #/stats                                    the site's traffic, for the people allowed to see it
+ *   #/privacy                                  what the site keeps, and deleting an account
  * Anything else (no address, or a sign-in link's token) is the start: the introduction to the
  * site when signed out, My Songs when signed in. The user's own screens need them signed in.
  */
@@ -128,7 +130,8 @@ type Route =
   | { kind: 'set'; id: string }
   | { kind: 'public'; songId: string | null }
   | { kind: 'sharedSet'; token: string; view?: 'lyrics' | 'charts' }
-  | { kind: 'stats' };
+  | { kind: 'stats' }
+  | { kind: 'privacy' };
 
 const ID = '([0-9a-z-]{8,})';
 const UUID = '([0-9a-f-]{36})';
@@ -136,6 +139,7 @@ const UUID = '([0-9a-f-]{36})';
 function parseRoute(hash: string): Route {
   const match = (pattern: string) => new RegExp(`^#/${pattern}/?$`, 'i').exec(hash);
   if (match('write')) return { kind: 'write' };
+  if (match('privacy')) return { kind: 'privacy' };
   if (!supabase) return { kind: 'home' };
   let m: RegExpExecArray | null;
   if (match('songs')) return { kind: 'library' };
@@ -168,6 +172,8 @@ function routeHash(route: Route): string {
       return `#/set/${route.token}${route.view ? `/${route.view}` : ''}`;
     case 'stats':
       return '#/stats';
+    case 'privacy':
+      return '#/privacy';
   }
 }
 
@@ -630,7 +636,7 @@ function App() {
   // Signed out, the local draft is the editor, whatever the address. Signed in, only a library
   // song is ever shown in the editor — never the local draft for a moment while switching over,
   // where an edit would end up in the wrong place.
-  const publicScreen = route.kind === 'public' || route.kind === 'sharedSet';
+  const publicScreen = route.kind === 'public' || route.kind === 'sharedSet' || route.kind === 'privacy';
   // Signed out, the start introduces the site; the editor has its own address.
   const showLanding = route.kind === 'home' && (auth.status === 'signedOut' || auth.status === 'disabled');
   const showEditor = auth.status !== 'loading' && (userId ? editingLibrarySong : !publicScreen && !showLanding && source === 'local');
@@ -648,6 +654,8 @@ function App() {
             ? 'Sets'
             : route.kind === 'stats'
               ? 'Stats'
+              : route.kind === 'privacy'
+                ? 'Privacy'
             : route.kind === 'public'
               ? 'Public songs'
               : route.kind === 'song' && libraryOpen
@@ -679,6 +687,7 @@ function App() {
             ? [{ label: 'Public songs', active: route.kind === 'public', onSelect: () => void go({ kind: 'public', songId: null }) }]
             : []),
           ...(canSeeStats && userId ? [{ label: 'Stats', active: route.kind === 'stats', onSelect: () => void go({ kind: 'stats' }) }] : []),
+          { label: 'Privacy', active: route.kind === 'privacy', onSelect: () => void go({ kind: 'privacy' }) },
         ]}
       />
       <div className="app">
@@ -793,6 +802,7 @@ function App() {
         {route.kind === 'public' && publicStore && !route.songId && <PublicSongList store={publicStore} />}
 
         {supabase && userId && route.kind === 'stats' && <StatsPage client={supabase} />}
+        {route.kind === 'privacy' && <PrivacyPage email={auth.status === 'signedIn' ? (auth.user.email ?? null) : null} />}
 
         {songStore && userId && route.kind === 'library' && (
           <SongLibrary

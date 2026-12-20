@@ -150,6 +150,16 @@ Every visit counts as activity, so a site with visitors also keeps the project f
 The table grows by a row per page view; if it ever gets large, clear out old rows with
 `delete from public.site_events where created_at < now() - interval '13 months';`.
 
+## 12. Deleting accounts
+
+**SQL Editor → New query**: paste all of
+[`migrations/0009_delete_account.sql`](migrations/0009_delete_account.sql) and **Run**. Until
+then, **Delete my account** on the Privacy page says it couldn't delete the account.
+
+It deletes the signed-in account itself, with its songs and sets, and takes its email off the
+publishers and stats viewers lists. Songs it published stay in the public songs with no publisher.
+To delete someone's account for them, use **Authentication → Users** in the dashboard.
+
 ## Checking row-level security
 
 With two accounts (two email addresses, each signed in in its own browser), each sees only
