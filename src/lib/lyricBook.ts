@@ -1,4 +1,4 @@
-import type { PDFFont, PDFPage } from 'pdf-lib';
+import type { PDFFont } from 'pdf-lib';
 import type { SetSongDocument } from './setStore';
 import { creditLines } from './credits';
 import { lyricSections } from './lyricsText';
@@ -9,7 +9,8 @@ export interface LyricBookOptions {
   /** Each section's name before it (or beside it, when a song is squeezed to fit). */
   sectionNames: boolean;
 }
-import { embedFonts, type PdfDocument, type PdfLib, type PdfStyle } from './pdfDoc';
+import type { PdfDocument, PdfLib, PdfStyle } from './pdfDoc';
+import { bookPen, CONTENTS_ROW, drawContentsRow, drawQrWithCaption, QR_GAP, QR_HEIGHT } from './bookPages';
 import type { MadePdf } from '../hooks/usePdfOutput';
 import { bookContents, DEFAULT_BOOK_OPTIONS, inBookOrder, type BookOptions } from './bookOptions';
 
@@ -44,13 +45,6 @@ const AFTER_HEADER = 6;
 // The set's name on the cover.
 const COVER_NAME_SIZE = 36;
 const CONTENTS_HEADING = 18;
-const CONTENTS_SIZE = 13;
-const CONTENTS_ROW = 19;
-// The share link's QR code at the foot of the cover (see bookFront), with a line above it.
-const QR_SIZE = 96;
-const QR_CAPTION_SIZE = 9;
-const QR_CAPTION_LINE = 14;
-const QR_GAP = 16;
 
 /**
  * Which book page goes where when printing a booklet of `pageCount` pages (a multiple of 4):
@@ -302,23 +296,6 @@ function paginate(songs: Group[][]): { pages: Line[][]; starts: number[] } {
   return { pages, starts };
 }
 
-/** What the book pages are drawn with: its font, and drawing and measuring text in it. */
-async function bookPen(pdfLib: PdfLib, doc: PdfDocument) {
-  const { default: fontkit } = await import('@pdf-lib/fontkit');
-  doc.registerFontkit(fontkit);
-  const fonts = await embedFonts(doc, 'atkinson');
-  const supported = new Set(fonts[''].getCharacterSet());
-  const clean = (text: string) =>
-    [...text.replace(/[‘’]/g, "'").replace(/[“”]/g, '"')].map((c) => (supported.has(c.codePointAt(0)!) ? c : '?')).join('');
-  const black = pdfLib.rgb(0.1, 0.1, 0.1);
-  const grey = pdfLib.rgb(0.38, 0.38, 0.38);
-  const draw = (page: PDFPage, text: string, x: number, baseline: number, size: number, style: PdfStyle, color = black) =>
-    page.drawText(clean(text), { x, y: PAGE_H - baseline, size, font: fonts[style], color });
-  const width = (text: string, size: number, style: PdfStyle) => fonts[style].widthOfTextAtSize(clean(text), size);
-  const baselineIn = (top: number, h: number, size: number) => top + (h - size) / 2 + size * 0.8;
-  return { fonts, clean, draw, width, baselineIn, grey };
-}
-
 /**
  * A book's first pages: the cover, with the book's name; then the contents (see bookContents),
  * if it has any, big enough to find a song quickly, on the cover if they fit or on pages of
@@ -336,7 +313,8 @@ async function bookFront(
   onBack = false,
 ): Promise<{ doc: PdfDocument; back: boolean }> {
   const doc = await pdfLib.PDFDocument.create();
-  const { draw, width, baselineIn, grey } = await bookPen(pdfLib, doc);
+  const pen = await bookPen(pdfLib, doc);
+  const { draw, width, baselineIn } = pen;
   // The set's name, large and centered, on as many lines as it takes: wrapped as narrow as it goes
   // in that many lines, so they come out even. Smaller only if one word is wider than the page.
   const widestWord = Math.max(1, ...title.split(/\s+/).map((w) => width(w, COVER_NAME_SIZE, 'bold')));
@@ -350,7 +328,7 @@ async function bookFront(
   const nameH = nameLines.length * nameLine;
   const coverTop = PAGE_H * 0.2;
   // Where the cover's contents must end: above the QR code, if it has one.
-  const qrTop = PAGE_H - MARGIN_BOTTOM - QR_SIZE - QR_CAPTION_LINE;
+  const qrTop = PAGE_H - MARGIN_BOTTOM - QR_HEIGHT;
   const coverBottom = qrUrl ? qrTop - QR_GAP : PAGE_H - MARGIN_BOTTOM;
   const coverRows = Math.floor((coverBottom - (coverTop + nameH + 28)) / CONTENTS_ROW);
   const headingH = CONTENTS_HEADING + 12;
@@ -365,9 +343,7 @@ async function bookFront(
     draw(cover, line, (PAGE_W - measureName(line)) / 2, baselineIn(nameTop + i * nameLine, nameLine, nameSize), nameSize, 'bold'),
   );
   if (qrUrl) {
-    const caption = 'Scan to open this set';
-    draw(cover, caption, (PAGE_W - width(caption, QR_CAPTION_SIZE, '')) / 2, baselineIn(qrTop, QR_CAPTION_LINE, QR_CAPTION_SIZE), QR_CAPTION_SIZE, '', grey);
-    await drawQr(pdfLib, cover, qrUrl, (PAGE_W - QR_SIZE) / 2, qrTop + QR_CAPTION_LINE, QR_SIZE);
+    await drawQrWithCaption(pdfLib, pen, cover, qrUrl, qrTop);
   }
   let page = cover;
   let top = coverTop + nameH + 28;
@@ -382,45 +358,10 @@ async function bookFront(
       page = doc.addPage([PAGE_W, PAGE_H]);
       top = MARGIN_TOP;
     }
-    const number = String(entry.number);
-    const numberX = PAGE_W - MARGIN_SIDE - width(number, CONTENTS_SIZE, 'bold');
-    let label = entry.title;
-    while (label.length > 4 && width(label, CONTENTS_SIZE, '') > numberX - MARGIN_SIDE - 16) label = `${label.slice(0, -2)}…`;
-    const baseline = baselineIn(top, CONTENTS_ROW, CONTENTS_SIZE);
-    draw(page, label, MARGIN_SIDE, baseline, CONTENTS_SIZE, '');
-    // Dots from the title to its number.
-    const dotsFrom = MARGIN_SIDE + width(label, CONTENTS_SIZE, '') + 6;
-    const dotsTo = numberX - 6;
-    let dots = '.';
-    while (width(`${dots} .`, CONTENTS_SIZE, '') <= dotsTo - dotsFrom) dots += ' .';
-    if (width(dots, CONTENTS_SIZE, '') <= dotsTo - dotsFrom) draw(page, dots, dotsTo - width(dots, CONTENTS_SIZE, ''), baseline, CONTENTS_SIZE, '', grey);
-    draw(page, number, numberX, baseline, CONTENTS_SIZE, 'bold');
+    drawContentsRow(pen, page, entry, top, MARGIN_SIDE);
     top += CONTENTS_ROW;
   }
   return { doc, back };
-}
-
-/** `url` as a QR code `size` points square, its top left corner `top` down the page from its
- * top: black squares drawn on the page itself, so it prints sharp. No quiet zone of its own:
- * the page around it is blank. */
-async function drawQr(pdfLib: PdfLib, page: PDFPage, url: string, x: number, top: number, size: number) {
-  const { default: QRCode } = await import('qrcode');
-  const { modules } = QRCode.create(url, { errorCorrectionLevel: 'M' });
-  const n = modules.size;
-  const cell = size / n;
-  const color = pdfLib.rgb(0, 0, 0);
-  for (let row = 0; row < n; row++) {
-    // Each run of dark squares in a row as one rectangle.
-    for (let col = 0; col < n; ) {
-      if (!modules.get(row, col)) {
-        col++;
-        continue;
-      }
-      const start = col;
-      while (col < n && modules.get(row, col)) col++;
-      page.drawRectangle({ x: x + start * cell, y: PAGE_H - top - (row + 1) * cell, width: (col - start) * cell, height: cell, color });
-    }
-  }
 }
 
 /**

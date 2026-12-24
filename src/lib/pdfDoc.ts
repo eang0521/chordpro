@@ -1,4 +1,4 @@
-import type { PDFFont } from 'pdf-lib';
+import type { PDFFont, PDFPage } from 'pdf-lib';
 import type { ArrangementEntry, KeyName, SongCredits } from '../types';
 import type { BlockMap } from './arrangement';
 import { PAGE_FIT_SLACK_PT, fitChartSpacing, layoutChartItems } from './chartLayout';
@@ -89,24 +89,48 @@ export async function generatePdf(
  * Several songs' charts in one PDF (a set), one after another, each starting on a new page and
  * laid out exactly as it would be on its own. On a half sheet printed two-up, the half pages go
  * two to a landscape letter sheet (see `twoUp`). A set printed double-sided on full sheets gets
- * blank pages so it opens like a book (see `bookSlots`).
+ * blank pages so it opens like a book (see `bookSlots`). `contents` go before the first song, or
+ * after the last.
  */
-export async function generateSongsPdf(documentTitle: string, songs: PdfSong[]): Promise<Blob> {
+export async function generateSongsPdf(documentTitle: string, songs: PdfSong[], contents?: PdfContents): Promise<Blob> {
   const { pdfLib, doc, pageCounts } = await songPages(documentTitle, songs);
   const twoUpPages = songs.length > 0 && songs.every((s) => s.printOptions?.paper === 'half' && s.printOptions.twoUp);
   const doubleSided = songs.length > 0 && songs.every((s) => s.printOptions?.paper === 'letter' && s.printOptions.doubleSided);
+  const songPageCount = doc.getPageCount();
+  let front = 0;
+  if (contents) {
+    const size: [number, number] = songs[0]?.printOptions?.paper === 'half' ? [LETTER_HEIGHT / 2, LETTER_WIDTH] : [LETTER_WIDTH, LETTER_HEIGHT];
+    let made = 0;
+    const count = await contents.draw(pdfLib, doc, () => (contents.onBack ? doc.addPage(size) : doc.insertPage(made++, size)));
+    if (!contents.onBack) front = count;
+  }
+  const frontSlots = Array.from({ length: front }, (_, i) => i);
+  const backSlots = Array.from({ length: doc.getPageCount() - front - songPageCount }, (_, i) => front + songPageCount + i);
+  // The songs' pages, after the contents at the front. `firstIsRight` as if there were none: each
+  // page of contents moves the first song to the other side.
+  const songSlots = (firstIsRight: boolean) =>
+    bookSlots(pageCounts, front % 2 === 0 ? firstIsRight : !firstIsRight).map((slot) => (slot === null ? null : slot + front));
   if (doubleSided) {
-    const slots = bookSlots(pageCounts, true);
-    // An even number of pages, so every sheet has a front and a back.
-    if (slots.length % 2 === 1) slots.push(null);
+    const slots = [...frontSlots, ...songSlots(true)];
+    // An even number of pages, so every sheet has a front and a back, with contents at the back
+    // on the outside.
+    if ((slots.length + backSlots.length) % 2 === 1) slots.push(null);
+    slots.push(...backSlots);
     // In order, so each blank lands at its final place.
     slots.forEach((slot, i) => {
       if (slot === null) doc.insertPage(i, [LETTER_WIDTH, LETTER_HEIGHT]);
     });
   }
-  const out = twoUpPages ? await twoUp(pdfLib, doc, pageCounts, documentTitle) : doc;
+  const out = twoUpPages ? await twoUp(pdfLib, doc, [...frontSlots, ...songSlots(false), ...backSlots], documentTitle) : doc;
   const bytes = await out.save();
   return new Blob([bytes as BlobPart], { type: 'application/pdf' });
+}
+
+/** Contents to go with several songs' charts: `draw` makes each page with `addPage`, and returns
+ * how many it made. */
+export interface PdfContents {
+  onBack: boolean;
+  draw: (pdfLib: PdfLib, doc: PdfDocument, addPage: () => PDFPage) => Promise<number>;
 }
 
 /** Every song's chart pages in one document, one song after another, each starting on a new
@@ -163,18 +187,17 @@ export function bookSlots(pageCounts: number[], firstIsRight: boolean): (number 
 }
 
 /**
- * Two half pages to each landscape letter sheet, left then right, to print and cut in half. A
- * song more than a page long starts on a left half, so its pages sit side by side (see
+ * Two half pages to each landscape letter sheet, left then right, to print and cut in half.
+ * `slots` is each half of each sheet in turn: a half page's index, or null to leave that half
+ * blank. A song more than a page long starts on a left half, so its pages sit side by side (see
  * bookSlots).
  */
-async function twoUp(pdfLib: PdfLib, halves: PdfDocument, pageCounts: number[], title: string): Promise<PdfDocument> {
+async function twoUp(pdfLib: PdfLib, halves: PdfDocument, slots: (number | null)[], title: string): Promise<PdfDocument> {
   const out = await pdfLib.PDFDocument.create();
   out.setTitle(title || 'Untitled');
   // Saved first: subset fonts are only finished when the document is saved, and embedding the
   // pages before that draws garbled text.
   const embedded = await out.embedPdf(await halves.save(), halves.getPageIndices());
-  // Each half of each sheet in turn: a half page's index, or null to leave that half blank.
-  const slots = bookSlots(pageCounts, false);
   for (let s = 0; s < slots.length; s += 2) {
     const sheet = out.addPage([SHEET_WIDTH, SHEET_HEIGHT]);
     [slots[s], slots[s + 1]].forEach((index, side) => {

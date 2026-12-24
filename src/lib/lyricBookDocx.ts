@@ -6,6 +6,7 @@ import { bookContents, DEFAULT_BOOK_OPTIONS, inBookOrder, type BookOptions } fro
 import { chartArrangement } from './chordChart';
 import { fetchFontFile, getChordFontOption } from './chordFonts';
 import { creditLines } from './credits';
+import { contentsRows, qrParagraphs } from './docxContents';
 import { embedFontStyles } from './docxFonts';
 import { lyricSections } from './lyricsText';
 
@@ -26,14 +27,7 @@ const LYRIC_SIZE = 13;
 const LYRIC_LINE = 16.5;
 const SECTION_GAP = 12;
 const SPLIT_GAP = 7;
-const CONTENTS_SIZE = 13;
 const GREY = '616161';
-
-/** A data: URL's bytes. */
-function bytesOf(dataUrl: string): Uint8Array {
-  const binary = atob(dataUrl.slice(dataUrl.indexOf(',') + 1));
-  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
-}
 
 /**
  * A set's lyrics as a Word document on half-letter pages, to edit before printing: the cover (the
@@ -50,7 +44,7 @@ export async function makeLyricBookDocx(
   qrUrl?: string,
 ): Promise<MadePdf> {
   const docx = await import('docx');
-  const { AlignmentType, Document, ImageRun, LineRuleType, Packer, Paragraph, Tab, TabStopType, TextRun, LeaderType } = docx;
+  const { AlignmentType, Document, LineRuleType, Packer, Paragraph, TextRun } = docx;
   const songs = inBookOrder(setSongs, book);
   const title = name.trim() || 'Untitled set';
   const font = getChordFontOption('atkinson');
@@ -66,27 +60,13 @@ export async function makeLyricBookDocx(
       children: [run(title, COVER_NAME_SIZE, { bold: true })],
     }),
   ];
-  if (qrUrl) {
-    const { default: QRCode } = await import('qrcode');
-    const png = bytesOf(await QRCode.toDataURL(qrUrl, { errorCorrectionLevel: 'M', margin: 0, width: 384 }));
-    cover.push(
-      new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: twips(72) }, children: [run('Scan to open this set', 9, { color: GREY })] }),
-      new Paragraph({ alignment: AlignmentType.CENTER, children: [new ImageRun({ type: 'png', data: png, transformation: { width: 128, height: 128 } })] }),
-    );
-  }
+  if (qrUrl) cover.push(...(await qrParagraphs(docx, qrUrl, font.wordFont, 72)));
 
   const entries = bookContents(songs.map((s) => s.title), book);
   const contents: DocxParagraph[] = entries.length
     ? [
         new Paragraph({ pageBreakBefore: true, spacing: { after: twips(12) }, children: [run('Contents', 18, { bold: true })] }),
-        ...entries.map(
-          (entry) =>
-            new Paragraph({
-              spacing: line(19),
-              tabStops: [{ type: TabStopType.RIGHT, position: CONTENT_W, leader: LeaderType.DOT }],
-              children: [run(entry.title, CONTENTS_SIZE), new TextRun({ children: [new Tab(), String(entry.number)], bold: true, size: halfPt(CONTENTS_SIZE), font: font.wordFont })],
-            }),
-        ),
+        ...contentsRows(docx, entries, CONTENT_W, font.wordFont),
       ]
     : [];
 

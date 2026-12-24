@@ -1,9 +1,11 @@
 import type { IRunOptions, ISectionOptions, Paragraph } from 'docx';
 import type { ArrangementEntry, KeyName, SongCredits } from '../types';
 import type { BlockMap } from './arrangement';
+import type { ContentsEntry } from './bookOptions';
 import { PAGE_FIT_SLACK_PT, TITLE_LINE_PT, fitChartSpacing, layoutChartItems, layoutRow } from './chartLayout';
 import { capoShapeKey, chartSections, continuedTitle, isChordOnly, keyHeaderText, lyricsOnlySections } from './chordChart';
 import { fetchFontFile, getChordFontOption, loadChordFont } from './chordFonts';
+import { contentsRows, qrParagraphs } from './docxContents';
 import { embedFontStyles } from './docxFonts';
 import { creditLines } from './credits';
 import {
@@ -69,17 +71,21 @@ export interface WordSong {
 }
 
 /** Several songs' charts in one .docx, as generateWordDoc lays each out: each starts a page of
- * its own, with its own key header, page numbers and credits. Every font used travels inside. */
-export async function generateSongsWordDoc(songs: WordSong[]): Promise<Blob> {
+ * its own, with its own key header, page numbers and credits, and `contents` before the first or
+ * after the last. Every font used travels inside. */
+export async function generateSongsWordDoc(songs: WordSong[], contents?: WordContents): Promise<Blob> {
   // Loaded on demand — the docx package is sizable and most sessions never export a Word doc.
   const docx = await import('docx');
   const built = await Promise.all(songs.map((song) => chartSection(docx, song)));
-  const fonts = new Map(built.map((b) => [b.font.wordFont, b]));
+  const listed = contents && (await contentsSection(docx, contents));
+  const fonts = new Map([...built, ...(listed ? [listed] : [])].map((b) => [b.font.wordFont, b]));
+  const sections = built.map((b) => b.section);
+  if (listed) sections.splice(contents.onBack ? sections.length : 0, 0, listed.section);
   const doc = new docx.Document({
     // docx types this as a Node Buffer, but only reads it as bytes, so a Uint8Array works.
     fonts: [...fonts.values()].flatMap((b) => (b.fontFiles ? [{ name: b.font.wordFont, data: b.fontFiles[0] as unknown as Buffer }] : [])),
     styles: { default: { document: { run: { font: built[0]?.font.wordFont } } } },
-    sections: built.map((b) => b.section),
+    sections,
   });
   let blob = await docx.Packer.toBlob(doc);
   for (const { font, fontFiles } of fonts.values()) {
@@ -88,6 +94,44 @@ export async function generateSongsWordDoc(songs: WordSong[]): Promise<Blob> {
     blob = await embedFontStyles(blob, font.wordFont, { Bold: bold, Italic: italic, BoldItalic: boldItalic });
   }
   return blob;
+}
+
+/** Contents to go with several songs' charts in Word. */
+export interface WordContents {
+  /** The set's name, heading them. */
+  name: string;
+  entries: ContentsEntry[];
+  onBack: boolean;
+  /** The share link, for its QR code under them. */
+  qrUrl?: string;
+}
+
+/** The bundled font's files, which travel inside the document so it looks right on computers
+ * without the font. */
+const wordFontFiles = async ({ files }: ReturnType<typeof getChordFontOption>) =>
+  files ? Promise.all([files.regular, files.bold, files.italic, files.boldItalic].map(fetchFontFile)) : null;
+
+/** A set's contents as a section of a Word document, with the font files it needs. */
+async function contentsSection(docx: typeof import('docx'), { name, entries, qrUrl }: WordContents) {
+  const { Paragraph, TextRun } = docx;
+  const font = getChordFontOption('atkinson');
+  const section: ISectionOptions = {
+    properties: {
+      page: {
+        size: { width: PAGE_WIDTH_TWIPS, height: PAGE_HEIGHT_TWIPS },
+        margin: { top: MARGIN_SIDE_TWIPS, bottom: MARGIN_SIDE_TWIPS, left: MARGIN_SIDE_TWIPS, right: MARGIN_SIDE_TWIPS },
+      },
+    },
+    // Its own empty header and footer: Word would otherwise carry on the last song's.
+    headers: { default: new docx.Header({ children: [new Paragraph({})] }) },
+    footers: { default: new docx.Footer({ children: [new Paragraph({})] }) },
+    children: [
+      new Paragraph({ spacing: { after: twips(14) }, children: [new TextRun({ text: name, bold: true, size: halfPt(22), font: font.wordFont })] }),
+      ...contentsRows(docx, entries, CONTENT_WIDTH_TWIPS, font.wordFont),
+      ...(qrUrl ? await qrParagraphs(docx, qrUrl, font.wordFont, 36) : []),
+    ],
+  };
+  return { section, font, fontFiles: await wordFontFiles(font) };
 }
 
 /** One song's chart as a section of a Word document, with the font files it needs. */
@@ -239,10 +283,7 @@ async function chartSection(docx: typeof import('docx'), song: WordSong) {
   const headerRun = (children: NonNullable<IRunOptions['children']>) =>
     new TextRun({ children, italics: true, size: halfPt(KEY_SIZE_PT), font: font.wordFont });
 
-  // A bundled font travels inside the file so the chart looks right on computers without it.
-  const fontFiles = font.files
-    ? await Promise.all([font.files.regular, font.files.bold, font.files.italic, font.files.boldItalic].map(fetchFontFile))
-    : null;
+  const fontFiles = await wordFontFiles(font);
 
   const section: ISectionOptions = {
         properties: {

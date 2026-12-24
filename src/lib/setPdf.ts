@@ -2,31 +2,38 @@ import { bookSlots, generateSongsPdf, songPages, type PdfSong } from './pdfDoc';
 import type { SetSongDocument } from './setStore';
 import { DEFAULT_PRINT_OPTIONS, type PrintOptions } from './pageLayout';
 import type { MadePdf } from '../hooks/usePdfOutput';
-import { bookContents, DEFAULT_BOOK_OPTIONS, inBookOrder, type BookOptions } from './bookOptions';
+import { bookContents, inBookOrder, isNumbered, type ChartSheetOptions, type SongListOptions } from './bookOptions';
 
 /** A set's name as a file name: without the characters Windows and macOS don't allow in one. */
 const safeName = (title: string) => title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim() || 'Untitled set';
 
-/** A set's songs as one PDF, in order, each in its own font and spacing, and with its capo if it
+/** A song's title behind its number in the order printed. */
+const numberedTitle = (title: string, i: number) => `${i + 1}. ${title.trim() || 'Untitled'}`;
+
+/** A set's songs as one PDF, each in its own font and spacing, and with its capo if it
  * has one, all on the sheet `printOptions` gives (each song fitting to the page, or not, as it's
- * set to). On half sheets as a booklet, the charts are numbered and behind a cover and contents,
- * like the lyric book, in the order `book` gives, with `qrUrl`'s QR code on the cover if given.
- * Named after the set. */
+ * set to). On loose sheets, in the order `sheets` gives, numbered and with contents at the front or
+ * back if it says so. On half sheets as a booklet, the charts are numbered and behind a cover and
+ * contents, like the lyric book, as `book` gives instead. `qrUrl`'s QR code goes on the cover, or
+ * the loose contents, if given. Named after the set. */
 export async function makeSetPdf(
   name: string,
   setSongs: SetSongDocument[],
   printOptions: PrintOptions,
-  book: BookOptions = DEFAULT_BOOK_OPTIONS,
-  /** A booklet's cover QR code: the set's share link. */
+  book: SongListOptions,
+  sheets: ChartSheetOptions,
+  /** The QR code: the set's share link. */
   qrUrl?: string,
 ): Promise<MadePdf> {
   const title = name.trim() || 'Untitled set';
   const asBooklet = printOptions.paper === 'half' && printOptions.booklet;
-  const songs = asBooklet ? inBookOrder(setSongs, book) : setSongs;
+  const list = asBooklet ? book : sheets;
+  const songs = inBookOrder(setSongs, list);
+  const contents = bookContents(songs.map((s) => s.title), list);
   const safe = safeName(title);
   const pdfSongs = (numbered: boolean): PdfSong[] =>
     songs.map((doc, i) => ({
-      title: numbered ? `${i + 1}. ${doc.title.trim() || 'Untitled'}` : doc.title,
+      title: numbered ? numberedTitle(doc.title, i) : doc.title,
       key: doc.key,
       blocks: doc.blocks,
       arrangement: doc.arrangement,
@@ -41,10 +48,17 @@ export async function makeSetPdf(
     // A folded booklet, like the lyric book: a cover and contents by song number, then the charts,
     // numbered as in the set, a song longer than a page starting on a left-hand page.
     const [{ bookletPdf }, { pdfLib, doc, pageCounts }] = await Promise.all([import('./lyricBook'), songPages(title, pdfSongs(true))]);
-    const blob = await bookletPdf(pdfLib, title, `${title}: charts`, bookContents(songs.map((s) => s.title), book), doc, bookSlots(pageCounts, false), qrUrl, book.contentsOnBack);
+    const blob = await bookletPdf(pdfLib, title, `${title}: charts`, contents, doc, bookSlots(pageCounts, false), qrUrl, book.contentsOnBack);
     return { blob, filename: `${safe} - chart book.pdf` };
   }
-  const blob = await generateSongsPdf(title, pdfSongs(false));
+  const { drawContentsPages } = await import('./bookPages');
+  const blob = await generateSongsPdf(
+    title,
+    pdfSongs(isNumbered(sheets)),
+    contents.length > 0
+      ? { onBack: sheets.contentsOnBack, draw: (pdfLib, doc, addPage) => drawContentsPages(pdfLib, doc, addPage, title, contents, qrUrl) }
+      : undefined,
+  );
   return { blob, filename: `${safe}.pdf` };
 }
 
@@ -95,15 +109,18 @@ export async function makeSetLyricSheetsWordDoc(name: string, songs: SetSongDocu
   return { blob, filename: `${safe} - lyrics.docx` };
 }
 
-/** A set's charts as one Word document, in order, each song on letter pages of its own in its key,
- * font and spacing, with its capo if it has one. Named after the set. */
-export async function makeSetWordDoc(name: string, songs: SetSongDocument[]): Promise<MadePdf> {
+/** A set's charts as one Word document, each song on letter pages of its own in its key, font and
+ * spacing, with its capo if it has one, ordered, numbered and with contents as `list` says. Named
+ * after the set. */
+export async function makeSetWordDoc(name: string, setSongs: SetSongDocument[], list: ChartSheetOptions, qrUrl?: string): Promise<MadePdf> {
+  const songs = inBookOrder(setSongs, list);
+  const entries = bookContents(songs.map((s) => s.title), list);
   const title = name.trim() || 'Untitled set';
   const safe = safeName(title);
   const { generateSongsWordDoc } = await import('./wordDoc');
   const blob = await generateSongsWordDoc(
-    songs.map((doc) => ({
-      title: doc.title,
+    songs.map((doc, i) => ({
+      title: isNumbered(list) ? numberedTitle(doc.title, i) : doc.title,
       key: doc.key,
       blocks: doc.blocks,
       arrangement: doc.arrangement,
@@ -113,6 +130,7 @@ export async function makeSetWordDoc(name: string, songs: SetSongDocument[]): Pr
       capo: doc.capo,
       fitToPage: doc.printOptions.fitToPage,
     })),
+    entries.length > 0 ? { name: title, entries, onBack: list.contentsOnBack, qrUrl } : undefined,
   );
   return { blob, filename: `${safe}.docx` };
 }

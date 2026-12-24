@@ -2,10 +2,10 @@ import type { SetSongDocument } from '../lib/setStore';
 import { inChartMode } from '../lib/setStore';
 import type { PrintOptions } from '../lib/pageLayout';
 import { makeSetLyricSheets, makeSetLyricSheetsWordDoc, makeSetPdf, makeSetWordDoc } from '../lib/setPdf';
-import type { LyricsFormat } from '../lib/bookOptions';
+import { isNumbered, type LyricsFormat } from '../lib/bookOptions';
 import { usePdfOutput } from '../hooks/usePdfOutput';
 import type { SetView } from '../hooks/useSetView';
-import { useBookOptions } from '../hooks/useBookOptions';
+import { useBookOptions, useChartSheetOptions } from '../hooks/useBookOptions';
 import { useLyricsOptions } from '../hooks/useLyricsOptions';
 import { CapoChartsSwitch } from './CapoControls';
 import { PdfButtons } from './PdfButtons';
@@ -36,7 +36,7 @@ interface Props {
   /** For a set being edited: saves a song's slides as edited for the set (by its place in the
    * set), or undefined for the slides made from its words. */
   onEditSlides?: (entry: number, text: string | undefined) => void;
-  /** The set's share link, for a QR code on a booklet's cover: turning on sharing by link first if
+  /** The set's share link, for a QR code on a booklet's cover or the charts' contents: turning on sharing by link first if
    * it's off, and null if that failed. Without it, there's no QR code option. */
   shareUrl?: () => Promise<string | null>;
 }
@@ -65,10 +65,11 @@ function withFormat(o: PrintOptions, format: ChartFormat): PrintOptions {
  * A set's printing, for its chord charts and its lyrics alike: which to show and print, Print and
  * Download PDF, and one Layout menu for both. Lyrics print as a folded lyric book, on its half
  * sheets, or like the charts with no chords on full sheets; charts on full or half sheets, or as a
- * folded booklet. The same on a set being edited and on a shared link.
+ * folded booklet, in set order or A to Z, numbered and with contents if wanted. The same on a set being edited and on a shared link.
  */
 export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capoCharts, onCapoChartsChange, printOptions, onPrintOptionsChange, repeatsOnce, onEditSlides, shareUrl }: Props) {
   const [bookOptions, setBookOptions] = useBookOptions();
+  const [sheetList, setSheetList] = useChartSheetOptions();
   const [lyricsOptions] = useLyricsOptions();
   const lyrics = view === 'lyrics';
   const format = formatOf(printOptions);
@@ -81,9 +82,12 @@ export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capo
     twoUp: lyricsFormat === 'half-two-up',
   };
   const booklet = lyrics ? !lyricSheets : format === 'booklet';
-  // The cover's QR code, when it has one.
+  // Charts on loose sheets, with contents and an order of their own.
+  const chartSheets = !lyrics && !booklet;
+  // The QR code on the cover (or the loose sheets' contents), when it has one.
   const coverQr = async (): Promise<string | undefined> => {
-    if (!booklet || !bookOptions.qrCode || !shareUrl) return undefined;
+    const wanted = chartSheets ? sheetList.qrCode && sheetList.contents !== 'none' : booklet && bookOptions.qrCode;
+    if (!wanted || !shareUrl) return undefined;
     const url = await shareUrl();
     if (!url) throw new Error("Couldn't turn on sharing for the QR code");
     // Opens on what the booklet is: a lyric book's on the lyrics, a chart booklet's on the charts.
@@ -96,7 +100,7 @@ export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capo
       const { makeLyricBook } = await import('../lib/lyricBook');
       return makeLyricBook(name, await loadSongs(), { sectionNames: lyricsOptions.sectionNames }, bookOptions, qrUrl);
     }
-    return makeSetPdf(name, inChartMode(await loadSongs(), capoCharts), printOptions, bookOptions, qrUrl);
+    return makeSetPdf(name, inChartMode(await loadSongs(), capoCharts), printOptions, bookOptions, sheetList, qrUrl);
   });
   // The same as a Word document, to edit: the lyric book on half pages, or the charts on letter pages.
   const word = usePdfOutput(async () => {
@@ -105,7 +109,8 @@ export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capo
       const { makeLyricBookDocx } = await import('../lib/lyricBookDocx');
       return makeLyricBookDocx(name, await loadSongs(), { sectionNames: lyricsOptions.sectionNames }, bookOptions, await coverQr());
     }
-    return makeSetWordDoc(name, inChartMode(await loadSongs(), capoCharts));
+    const list = chartSheets ? sheetList : { ...bookOptions, numbered: true };
+    return makeSetWordDoc(name, inChartMode(await loadSongs(), capoCharts), list, await coverQr());
   }, 'Word document');
   const check = (label: string, title: string, checked: boolean, onChange: (on: boolean) => void) => (
     <label className="chart-line-spacing chart-check" title={title}>
@@ -189,6 +194,23 @@ export function SetPrintPanel({ name, loadSongs, empty, view, onViewChange, capo
             </select>
           )}
           {booklet && <BookOptionsControls value={bookOptions} onChange={setBookOptions} qrCode={!!shareUrl} />}
+          {chartSheets && (
+            <>
+              <BookOptionsControls value={sheetList} onChange={setSheetList} qrCode={!!shareUrl} sheets />
+              <label
+                className="chart-line-spacing chart-check"
+                title={sheetList.contents === 'none' ? "Each song's number before its title" : 'The contents list the songs by number, so they are always numbered'}
+              >
+                <input
+                  type="checkbox"
+                  checked={isNumbered(sheetList)}
+                  disabled={sheetList.contents !== 'none'}
+                  onChange={(e) => setSheetList({ ...sheetList, numbered: e.target.checked })}
+                />
+                <span>Number the songs</span>
+              </label>
+            </>
+          )}
           {repeatsOnce && (
             <label className="chart-line-spacing chart-check" title="Every song: each chorus and turn written out every time. Off: only the first time, to save paper">
                 <input
